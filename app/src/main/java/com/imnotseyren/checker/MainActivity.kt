@@ -23,6 +23,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+private data class AnswerChoice(val letter: String, val text: String)
+
 class MainActivity : Activity() {
     private val http = OkHttpClient.Builder()
         .callTimeout(30, TimeUnit.SECONDS)
@@ -109,42 +111,97 @@ class MainActivity : Activity() {
         startService(Intent(this, FloatingWidgetService::class.java))
     }
 
+    private fun parseChoices(raw: String): List<AnswerChoice> {
+        val pattern = Regex("^\\s*([A-D])\\s*[.)、:-]\\s*(.+?)\\s*$", RegexOption.IGNORE_CASE)
+        return raw.lines().mapNotNull { line ->
+            val match = pattern.matchEntire(line) ?: return@mapNotNull null
+            AnswerChoice(match.groupValues[1].uppercase(), match.groupValues[2].trim())
+        }.distinctBy { it.letter }
+    }
+
+    private fun normalize(value: String): String =
+        value.lowercase()
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+
     private fun requestAnswer() {
         val question = questionInput.text.toString().trim()
-        val choices = choicesInput.text.toString().trim()
-        if (question.isBlank() || choices.isBlank()) {
-            resultText.text = "Enter a question and its choices first."
+        val rawChoices = choicesInput.text.toString().trim()
+        if (question.isBlank()) {
+            resultText.text = "Enter the practice question first."
             return
         }
+
+        val choices = parseChoices(rawChoices)
+        if (choices.size < 2) {
+            resultText.text = "I couldn't identify at least two choices. Use one per line, like A. First option."
+            return
+        }
+
         if (BuildConfig.GEMINI_API_KEY.isBlank()) {
             resultText.text = "Gemini is not configured yet. Add GEMINI_API_KEY to local.properties."
             return
         }
 
         solveButton.isEnabled = false
-        resultText.text = "Working…"
+        resultText.text = "Understanding the question and checking each choice…"
+
+        val choiceJson = JSONArray()
+        choices.forEach { choice ->
+            choiceJson.put(JSONObject().put("letter", choice.letter).put("text", choice.text))
+        }
 
         val prompt = """
-            You are helping a student practise and review outside an active test.
-            Read the question and choices carefully. Reason it out.
-            Reply with only the correct choice letter (A, B, C, or D).
-            If the choices use other labels or the answer is unclear, reply with ?.
-            Question:
+            You are a careful tutor helping with practice and revision outside active tests.
+            Do not guess from the position, frequency, or visual proximity of a letter.
+            First understand what the question is asking. Then evaluate each supplied choice by
+            its meaning. Finally map the selected choice's exact text back to its supplied letter.
+
+            The choices below are structured data. Their letters are labels, not clues.
+            You must select only one choice that is actually present in the supplied list.
+            If the question is incomplete, ambiguous, unreadable, has conflicting instructions,
+            or no option can be justified, set can_answer to false.
+
+            Return ONLY valid JSON with this exact shape:
+            {
+              "can_answer": true,
+              "question_understood": "brief description of what is being asked",
+              "selected_option_letter": "A",
+              "selected_option_text": "exact text copied from that option",
+              "confidence": 0.0,
+              "reason": "brief explanation"
+            }
+
+            When unable to answer, return:
+            {
+              "can_answer": false,
+              "question_understood": "",
+              "selected_option_letter": "",
+              "selected_option_text": "",
+              "confidence": 0.0,
+              "reason": "what is unclear or missing"
+            }
+
+            QUESTION:
             $question
 
-            Choices:
-            $choices
+            CHOICES:
+            $choiceJson
         """.trimIndent()
 
         val requestJson = JSONObject().apply {
             put("contents", JSONArray().put(JSONObject().apply {
                 put("parts", JSONArray().put(JSONObject().put("text", prompt)))
             }))
-            put("generationConfig", JSONObject().put("temperature", 0.1))
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.0)
+                put("responseMimeType", "application/json")
+            })
         }
 
         val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
             .addHeader("x-goog-api-key", BuildConfig.GEMINI_API_KEY)
             .post(requestJson.toString().toRequestBody("application/json".toMediaType()))
             .build()
@@ -160,35 +217,47 @@ class MainActivity : Activity() {
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     val body = it.body?.string().orEmpty()
-                    val answer = if (it.isSuccessful) {
-                        try {
-                            JSONObject(body)
-                                .getJSONArray("candidates")
-                                .getJSONObject(0)
-                                .getJSONObject("content")
-                                .getJSONArray("parts")
-                                .getJSONObject(0)
-                                .getString("text")
-                                .trim()
-                                .uppercase()
-                                .firstOrNull { char -> char in "ABCD?" }
-                                ?.toString() ?: "?"
-                        } catch (_: Exception) {
-                            "?"
-                        }
-                    } else {
-                        "?"
-                    }
+                    val parsed = if (it.isSuccessful) parseAndValidateAnswer(body, choices) else null
+
                     runOnUiThread {
                         solveButton.isEnabled = true
-                        resultText.text = if (answer == "?") {
-                            "No clear choice returned. Check the question and choices."
-                        } else {
-                            answer
-                        }
+                        resultText.text = parsed ?: "I couldn't verify a reliable choice. Please check the question and options."
                     }
                 }
             }
         })
+    }
+
+    private fun parseAndValidateAnswer(responseBody: String, choices: List<AnswerChoice>): String? {
+        return try {
+            val responseJson = JSONObject(responseBody)
+            val text = responseJson.getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+                .trim()
+
+            val start = text.indexOf('{')
+            val end = text.lastIndexOf('}')
+            if (start < 0 || end <= start) return null
+
+            val answer = JSONObject(text.substring(start, end + 1))
+            if (!answer.optBoolean("can_answer", false)) return null
+
+            val letter = answer.optString("selected_option_letter").trim().uppercase()
+            val selectedText = answer.optString("selected_option_text").trim()
+            val confidence = answer.optDouble("confidence", 0.0)
+            val matchedChoice = choices.firstOrNull { it.letter == letter } ?: return null
+
+            // Never show a letter unless its accompanying option text matches that exact choice.
+            if (normalize(selectedText) != normalize(matchedChoice.text)) return null
+            if (confidence < 0.70) return null
+
+            letter
+        } catch (_: Exception) {
+            null
+        }
     }
 }
