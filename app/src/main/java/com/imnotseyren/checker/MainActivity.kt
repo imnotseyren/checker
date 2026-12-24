@@ -53,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var resultText: TextView
     private lateinit var solveButton: Button
     private var pendingCapture = false
+    private var captureOnly = false
     private var captureRequestInFlight = false
     private var receiverRegistered = false
 
@@ -87,11 +88,20 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        captureOnly = intent?.action == ACTION_CAPTURE_SCREEN
         super.onCreate(savedInstanceState)
-        buildScreen()
+        if (captureOnly) {
+            questionInput = EditText(this)
+            choicesInput = EditText(this)
+            resultText = TextView(this)
+            solveButton = Button(this)
+            setContentView(android.view.View(this))
+        } else {
+            buildScreen()
+        }
         registerOcrReceiver()
-        pendingCapture = intent?.action == ACTION_CAPTURE_SCREEN
-        ensureOverlayPermission()
+        pendingCapture = captureOnly
+        if (!captureOnly) ensureOverlayPermission()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -201,8 +211,10 @@ class MainActivity : Activity() {
     private fun startCaptureFlow() {
         if (captureRequestInFlight) return
         if (!Settings.canDrawOverlays(this)) {
-            resultText.text = "Allow the floating-widget permission first, then tap Capture screen again."
-            ensureOverlayPermission()
+            val message = "check needs its floating-widget permission. Open check to enable it."
+            resultText.text = message
+            publishAnswerBubble(message)
+            if (captureOnly) finish() else ensureOverlayPermission()
             return
         }
 
@@ -268,7 +280,9 @@ class MainActivity : Activity() {
         }
 
         if (BuildConfig.GEMINI_API_KEY.isBlank()) {
-            resultText.text = "Gemini is not configured yet. Add GEMINI_API_KEY to local.properties."
+            val message = "AI is not configured. Add the Gemini API key and rebuild check."
+            resultText.text = message
+            publishAnswerBubble(message)
             return
         }
 
@@ -307,7 +321,6 @@ class MainActivity : Activity() {
                 put("parts", parts)
             }))
             put("generationConfig", JSONObject().apply {
-                put("temperature", 0.0)
                 put("responseMimeType", "application/json")
             })
         }
@@ -322,7 +335,9 @@ class MainActivity : Activity() {
             override fun onFailure(call: Call, e: IOException) {
                 runOnUiThread {
                     solveButton.isEnabled = true
-                    resultText.text = "Could not reach Gemini. Check your connection and API key."
+                    val message = "Couldn't reach AI. Check the connection and API key."
+                    resultText.text = message
+                    publishAnswerBubble(message)
                 }
             }
 
@@ -338,17 +353,16 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         solveButton.isEnabled = true
                         resultText.text = parsed ?: failureMessage
-                        if (parsed != null) {
-                            sendBroadcast(
-                                Intent(ACTION_SHOW_ANSWER)
-                                    .setPackage(packageName)
-                                    .putExtra(EXTRA_ANSWER, parsed)
-                            )
-                        }
+                        publishAnswerBubble(parsed ?: failureMessage)
                     }
                 }
             }
         })
+    }
+
+    private fun publishAnswerBubble(message: String) {
+        if (message.isBlank()) return
+        sendBroadcast(Intent(ACTION_SHOW_ANSWER).setPackage(packageName).putExtra(EXTRA_ANSWER, message))
     }
 
     private fun parseAndValidateAnswer(responseBody: String, choices: List<AnswerChoice>): String? {
