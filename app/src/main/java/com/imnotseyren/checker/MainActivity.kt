@@ -1,8 +1,13 @@
 package com.imnotseyren.checker
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -26,6 +31,14 @@ import java.util.concurrent.TimeUnit
 private data class AnswerChoice(val letter: String, val text: String)
 
 class MainActivity : Activity() {
+    companion object {
+        const val ACTION_CAPTURE_SCREEN = "com.imnotseyren.checker.CAPTURE_SCREEN"
+        const val ACTION_OCR_RESULT = "com.imnotseyren.checker.OCR_RESULT"
+        const val EXTRA_OCR_TEXT = "ocr_text"
+        const val EXTRA_OCR_ERROR = "ocr_error"
+        private const val REQUEST_SCREEN_CAPTURE = 4102
+    }
+
     private val http = OkHttpClient.Builder()
         .callTimeout(30, TimeUnit.SECONDS)
         .build()
@@ -34,11 +47,68 @@ class MainActivity : Activity() {
     private lateinit var choicesInput: EditText
     private lateinit var resultText: TextView
     private lateinit var solveButton: Button
+    private var pendingCapture = false
+    private var captureRequestInFlight = false
+    private var receiverRegistered = false
+
+    private val ocrReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_OCR_RESULT) return
+            val error = intent.getStringExtra(EXTRA_OCR_ERROR)
+            val recognizedText = intent.getStringExtra(EXTRA_OCR_TEXT).orEmpty()
+            if (!error.isNullOrBlank()) {
+                resultText.text = error
+                return
+            }
+            if (recognizedText.isBlank()) {
+                resultText.text = "No readable text was found. Try capturing a clearer screen."
+                return
+            }
+            questionInput.setText(recognizedText)
+            resultText.text = "Screen captured. Review the recognized text, then add or check the choices."
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        registerOcrReceiver()
+        pendingCapture = intent?.action == ACTION_CAPTURE_SCREEN
         ensureOverlayPermission()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_CAPTURE_SCREEN) {
+            pendingCapture = true
+            if (hasWindowFocus()) startCaptureFlow()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Settings.canDrawOverlays(this)) startWidget()
+        if (pendingCapture && !captureRequestInFlight) startCaptureFlow()
+    }
+
+    override fun onDestroy() {
+        if (receiverRegistered) {
+            unregisterReceiver(ocrReceiver)
+            receiverRegistered = false
+        }
+        super.onDestroy()
+    }
+
+    private fun registerOcrReceiver() {
+        val filter = IntentFilter(ACTION_OCR_RESULT)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(ocrReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(ocrReceiver, filter)
+        }
+        receiverRegistered = true
     }
 
     private fun buildScreen() {
@@ -58,8 +128,12 @@ class MainActivity : Activity() {
             setPadding(0, 4, 0, 20)
         }
 
+        val captureButton = Button(this).apply {
+            text = "Capture screen"
+            setOnClickListener { startCaptureFlow() }
+        }
         questionInput = EditText(this).apply {
-            hint = "Enter your practice question"
+            hint = "Captured question text will appear here"
             minLines = 3
             gravity = Gravity.TOP
         }
@@ -73,13 +147,14 @@ class MainActivity : Activity() {
             setOnClickListener { requestAnswer() }
         }
         resultText = TextView(this).apply {
-            text = "Your answer will appear here."
-            textSize = 18f
+            text = "Tap the floating C or Capture screen to begin."
+            textSize = 16f
             setPadding(0, 18, 0, 0)
         }
 
         root.addView(title)
         root.addView(subtitle)
+        root.addView(captureButton)
         root.addView(questionInput, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -102,13 +177,47 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (Settings.canDrawOverlays(this)) startWidget()
-    }
-
     private fun startWidget() {
         startService(Intent(this, FloatingWidgetService::class.java))
+    }
+
+    private fun startCaptureFlow() {
+        if (captureRequestInFlight) return
+        if (!Settings.canDrawOverlays(this)) {
+            resultText.text = "Allow the floating-widget permission first, then tap Capture screen again."
+            ensureOverlayPermission()
+            return
+        }
+
+        pendingCapture = false
+        captureRequestInFlight = true
+        resultText.text = "Waiting for Android screen-capture permission…"
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        @Suppress("DEPRECATION")
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
+    }
+
+    @Deprecated("Uses the platform MediaProjection consent activity for broad Android compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SCREEN_CAPTURE) return
+
+        captureRequestInFlight = false
+        if (resultCode != RESULT_OK || data == null) {
+            resultText.text = "Screen capture was cancelled. Nothing was captured."
+            return
+        }
+
+        resultText.text = "Capturing one screen frame and reading its text…"
+        val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
     }
 
     private fun parseChoices(raw: String): List<AnswerChoice> {
@@ -129,7 +238,7 @@ class MainActivity : Activity() {
         val question = questionInput.text.toString().trim()
         val rawChoices = choicesInput.text.toString().trim()
         if (question.isBlank()) {
-            resultText.text = "Enter the practice question first."
+            resultText.text = "Capture or enter a practice question first."
             return
         }
 
@@ -157,35 +266,13 @@ class MainActivity : Activity() {
             Do not guess from the position, frequency, or visual proximity of a letter.
             First understand what the question is asking. Then evaluate each supplied choice by
             its meaning. Finally map the selected choice's exact text back to its supplied letter.
-
             The choices below are structured data. Their letters are labels, not clues.
-            You must select only one choice that is actually present in the supplied list.
-            If the question is incomplete, ambiguous, unreadable, has conflicting instructions,
-            or no option can be justified, set can_answer to false.
-
-            Return ONLY valid JSON with this exact shape:
-            {
-              "can_answer": true,
-              "question_understood": "brief description of what is being asked",
-              "selected_option_letter": "A",
-              "selected_option_text": "exact text copied from that option",
-              "confidence": 0.0,
-              "reason": "brief explanation"
-            }
-
-            When unable to answer, return:
-            {
-              "can_answer": false,
-              "question_understood": "",
-              "selected_option_letter": "",
-              "selected_option_text": "",
-              "confidence": 0.0,
-              "reason": "what is unclear or missing"
-            }
-
+            Select only one choice actually present in the list. If the question is incomplete,
+            ambiguous, unreadable, or no option can be justified, set can_answer to false.
+            Return ONLY JSON with: can_answer, question_understood, selected_option_letter,
+            selected_option_text, confidence, reason. Copy the selected option text exactly.
             QUESTION:
             $question
-
             CHOICES:
             $choiceJson
         """.trimIndent()
@@ -218,10 +305,9 @@ class MainActivity : Activity() {
                 response.use {
                     val body = it.body?.string().orEmpty()
                     val parsed = if (it.isSuccessful) parseAndValidateAnswer(body, choices) else null
-
                     runOnUiThread {
                         solveButton.isEnabled = true
-                        resultText.text = parsed ?: "I couldn't verify a reliable choice. Please check the question and options."
+                        resultText.text = parsed ?: "I couldn't verify a reliable choice. Please review the question and options."
                     }
                 }
             }
@@ -238,23 +324,18 @@ class MainActivity : Activity() {
                 .getJSONObject(0)
                 .getString("text")
                 .trim()
-
             val start = text.indexOf('{')
             val end = text.lastIndexOf('}')
             if (start < 0 || end <= start) return null
 
             val answer = JSONObject(text.substring(start, end + 1))
             if (!answer.optBoolean("can_answer", false)) return null
-
             val letter = answer.optString("selected_option_letter").trim().uppercase()
             val selectedText = answer.optString("selected_option_text").trim()
             val confidence = answer.optDouble("confidence", 0.0)
             val matchedChoice = choices.firstOrNull { it.letter == letter } ?: return null
-
-            // Never show a letter unless its accompanying option text matches that exact choice.
             if (normalize(selectedText) != normalize(matchedChoice.text)) return null
             if (confidence < 0.70) return null
-
             letter
         } catch (_: Exception) {
             null
