@@ -135,9 +135,13 @@ class FloatingWidgetService : Service() {
                         // Android's MediaProjection consent must be shown by the system.
                         // MainActivity immediately sends the user back to the underlying app
                         // after that one-time capture session is approved.
-                        val launch = Intent(this, MainActivity::class.java)
-                            .setAction(MainActivity.ACTION_CAPTURE_SCREEN)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        // Use a separate translucent activity alias for system capture consent.
+                        // The normal check control-center screen is never brought to the foreground.
+                        val launch = Intent().apply {
+                            setClassName(packageName, "$packageName.CaptureActivity")
+                            action = MainActivity.ACTION_CAPTURE_SCREEN
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                        }
                         startActivity(launch)
                     }
                     true
@@ -216,6 +220,11 @@ class FloatingWidgetService : Service() {
             try { windowManager.removeView(it) } catch (_: Exception) { }
         }
         answerBubble = null
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Settings.canDrawOverlays(this) && widget == null) showWidget()
+        return START_STICKY
     }
 
     override fun onDestroy() {
