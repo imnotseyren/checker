@@ -274,15 +274,19 @@ class MainActivity : Activity() {
 
         val prompt = """
             You are a careful tutor helping with practice and revision outside active tests.
+            The SCREEN CONTEXT may contain a page title, lesson heading, directions, labels,
+            and the actual question. Use the whole context to understand the page, but identify
+            what is actually being asked before evaluating choices. Do not mistake a title or
+            instruction heading for the question itself.
             Do not guess from the position, frequency, or visual proximity of a letter.
-            First understand what the question is asking. Then evaluate each supplied choice by
-            its meaning. Finally map the selected choice's exact text back to its supplied letter.
-            The choices below are structured data. Their letters are labels, not clues.
-            Select only one choice actually present in the list. If the question is incomplete,
-            ambiguous, unreadable, or no option can be justified, set can_answer to false.
+            Evaluate each supplied choice by its meaning, then map the selected choice's exact
+            text back to its supplied letter. The choices are structured data; letters are labels.
+            Select only one choice actually present. If the actual question is missing,
+            incomplete, ambiguous, unreadable, or no option can be justified, set can_answer
+            to false and question_understood to false.
             Return ONLY JSON with: can_answer, question_understood, selected_option_letter,
             selected_option_text, confidence, reason. Copy the selected option text exactly.
-            QUESTION:
+            SCREEN CONTEXT:
             $question
             CHOICES:
             $choiceJson
@@ -353,6 +357,7 @@ class MainActivity : Activity() {
 
             val answer = JSONObject(text.substring(start, end + 1))
             if (!answer.optBoolean("can_answer", false)) return null
+            if (!answer.optBoolean("question_understood", false)) return null
             val letter = answer.optString("selected_option_letter").trim().uppercase()
             val selectedText = answer.optString("selected_option_text").trim()
             val confidence = answer.optDouble("confidence", 0.0)
