@@ -80,7 +80,8 @@ class MainActivity : Activity() {
                 }.joinToString("\n").trim()
                 questionInput.setText(remainingQuestion)
                 choicesInput.setText(detectedChoices.joinToString("\\n") { "${it.letter}. ${it.text}" })
-                resultText.text = "Captured. I found ${detectedChoices.size} choices—review the text before checking your practice answer."
+                resultText.text = "Captured. I found ${detectedChoices.size} choices. Checking this practice question…"
+                requestAnswer()
             } else {
                 questionInput.setText(recognizedText)
                 resultText.text = "Captured the screen text. I couldn't confidently separate the choices, so check or enter them below."
