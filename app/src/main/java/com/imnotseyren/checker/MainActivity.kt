@@ -28,7 +28,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-private data class AnswerChoice(val letter: String, val text: String)
+internal data class AnswerChoice(val letter: String, val text: String)
 
 class MainActivity : Activity() {
     companion object {
