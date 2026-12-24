@@ -64,6 +64,9 @@ internal object PracticeQuestionParser {
         // A wrapped choice is a continuation, not a fresh heading or question.
         if (line.endsWith("?") || line.endsWith(":")) return false
         if (line.matches(Regex("^[A-D]\\s*$", RegexOption.IGNORE_CASE))) return false
-        return line.length > 1
+        // Prefer retaining an uncertain line as screen context over silently
+        // attaching a heading or a second question to the previous option.
+        val first = line.firstOrNull() ?: return false
+        return first.isLowerCase() || first in ",;:)-–—"
     }
 }
