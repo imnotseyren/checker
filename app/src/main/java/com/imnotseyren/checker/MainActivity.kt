@@ -77,7 +77,7 @@ class MainActivity : Activity() {
                 val remainingQuestion = lines.filter { line ->
                     val match = choicePattern.matchEntire(line)
                     match == null || "${match.groupValues[1].uppercase()}. ${match.groupValues[2].trim()}" !in choiceLines
-                }.joinToString("\\n").trim()
+                }.joinToString("\n").trim()
                 questionInput.setText(remainingQuestion)
                 choicesInput.setText(detectedChoices.joinToString("\\n") { "${it.letter}. ${it.text}" })
                 resultText.text = "Captured. I found ${detectedChoices.size} choices—review the text before checking your practice answer."
