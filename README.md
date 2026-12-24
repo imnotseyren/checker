@@ -1,25 +1,25 @@
 # check
 
-A personal Android practice and learning assistant for the TECNO POVA 7.
+A personal Android practice and revision assistant designed for the TECNO POVA 7.
 
-## Current MVP
-- Small movable floating widget.
-- Opens a dedicated practice screen when tapped.
-- Practice question and multiple-choice input.
-- Gemini-powered answer reasoning, displaying a concise choice letter.
-- Gemini API key is read from local Gradle configuration and is never committed.
+## Current implementation
 
-## Planned next
-1. Add user-initiated screen capture with Android MediaProjection consent.
-2. Extract visible text with Google ML Kit Text Recognition.
-3. Parse the question and choices for the practice screen.
-4. Add capture/OCR error handling, accessibility sizing, and device testing.
+- Movable floating blue stick-figure widget.
+- User-initiated, one-frame Android screen capture using MediaProjection.
+- Screenshot is saved briefly in the app's private cache directory; only its file path is passed between app components.
+- Gemini vision request analyzes the screenshot itself, including the page or quiz title, subject context, instructions, question number, question, and lettered answer choices.
+- The model must return a visible choice and matching choice text; the app checks that the selected letter and text agree.
+- A compact floating answer bubble appears for three seconds.
+- Manual practice-question and multiple-choice text entry is also supported.
+- Android capture errors and Gemini request failures display an in-app message.
 
-## Build setup
-- Android Studio / Android Gradle Plugin
-- Kotlin
+## Build requirements
+
+- Android Gradle Plugin 8.7.3
+- Kotlin 2.0.21
 - Android SDK 35
 - JDK 17
+- Gradle 8.9 (the GitHub Actions workflow installs this version)
 
 Create a `local.properties` file in the project root (do not commit it) and add:
 
@@ -27,6 +27,19 @@ Create a `local.properties` file in the project root (do not commit it) and add:
 GEMINI_API_KEY=your_api_key_here
 ```
 
-Then build the `:app:assembleDebug` Gradle task.
+Then run:
 
-**Use note:** This app is intended for practice, revision, and learning outside active tests or assessments. Screen capture will require an explicit Android permission prompt.
+```bash
+gradle --no-daemon :app:assembleDebug
+```
+
+## Important security and privacy notes
+
+- MediaProjection requires the user to approve screen capture through Android's system prompt. Android may require renewed approval for a later capture session.
+- A screenshot is sent to the configured Gemini API for analysis only after the user initiates capture. Avoid capturing private or sensitive information.
+- The API key is currently compiled into the personal-use APK and can be extracted by someone who obtains the APK. Do not distribute this build or use a valuable/shared API key; a secure backend is needed before public release.
+- The app is intended for practice, revision, and learning outside active tests or assessments.
+
+## Verification status
+
+GitHub Actions verifies that the debug APK compiles. Actual screen capture, live Gemini responses, overlay behavior, and response time still require testing on a physical Android device with a valid API key.
