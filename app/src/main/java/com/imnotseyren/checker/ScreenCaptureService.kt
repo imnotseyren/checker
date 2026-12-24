@@ -194,32 +194,32 @@ class ScreenCaptureService : Service() {
     }
 
     private fun recognizeText(bitmap: Bitmap) {
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        recognizer.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener { visionText ->
-                bitmap.recycle()
-                recognizer.close()
-                if (!finished) {
-                    // OCR remains diagnostic; the vision model receives the captured image.
-                    val imageBytes = ByteArrayOutputStream().use { output ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
-                        output.toByteArray()
-                    }
-                    val encodedImage = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
-                    val result = Intent(MainActivity.ACTION_OCR_RESULT)
-                        .setPackage(packageName)
-                        .putExtra(MainActivity.EXTRA_OCR_TEXT, visionText.text.trim())
-                        .putExtra(MainActivity.EXTRA_SCREEN_IMAGE_BASE64, encodedImage)
-                    finished = true
-                    sendBroadcast(result)
-                    stopSelf()
-                }
+        try {
+            // Send the captured screenshot itself. The vision model performs OCR,
+            // layout understanding, question detection, and choice extraction.
+            val imageBytes = ByteArrayOutputStream().use { output ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                output.toByteArray()
             }
-            .addOnFailureListener {
-                bitmap.recycle()
-                recognizer.close()
-                finishWithError("Text recognition failed. Try capturing the screen again.")
+            bitmap.recycle()
+            if (imageBytes.isEmpty()) {
+                finishWithError("The screen image could not be encoded. Please try again.")
+                return
             }
+            val encodedImage = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
+            if (!finished) {
+                finished = true
+                val result = Intent(MainActivity.ACTION_OCR_RESULT)
+                    .setPackage(packageName)
+                    .putExtra(MainActivity.EXTRA_OCR_TEXT, "")
+                    .putExtra(MainActivity.EXTRA_SCREEN_IMAGE_BASE64, encodedImage)
+                sendBroadcast(result)
+                stopSelf()
+            }
+        } catch (_: Exception) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            finishWithError("Could not prepare the screen image for AI analysis.")
+        }
     }
 
     private fun sendFailure(message: String) {
