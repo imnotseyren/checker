@@ -4,12 +4,14 @@ A personal Android practice and revision assistant designed for the TECNO POVA 7
 
 ## Current implementation
 
-- Movable floating blue stick-figure widget.
+- Movable floating blue stick-figure widget, kept separate from the control-center activity.
+- Tapping the figure launches a transparent capture-only activity alias; it does not display the check control-center UI or navigate the user into it.
+- After Android's required MediaProjection consent, the capture-only activity moves behind the app the user was viewing and closes after the result or an error is delivered.
 - User-initiated, one-frame Android screen capture using MediaProjection.
 - Screenshot is saved briefly in the app's private cache directory; only its file path is passed between app components.
 - Gemini vision request analyzes the screenshot itself, including the page or quiz title, subject context, instructions, question number, question, and lettered answer choices.
 - The model must return a visible choice and matching choice text; the app checks that the selected letter and text agree.
-- A compact floating answer bubble appears for three seconds.
+- A compact floating answer bubble appears for three seconds; capture and API failures are also surfaced there instead of being hidden in the control-center screen.
 - Manual practice-question and multiple-choice text entry is also supported.
 - Android capture errors and Gemini request failures display an in-app message.
 
