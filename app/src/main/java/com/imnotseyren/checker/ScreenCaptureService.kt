@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -198,11 +200,17 @@ class ScreenCaptureService : Service() {
                 bitmap.recycle()
                 recognizer.close()
                 if (!finished) {
-                    val text = visionText.text.trim()
-                    finished = true
+                    // OCR remains diagnostic; the vision model receives the captured image.
+                    val imageBytes = ByteArrayOutputStream().use { output ->
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                        output.toByteArray()
+                    }
+                    val encodedImage = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
                     val result = Intent(MainActivity.ACTION_OCR_RESULT)
                         .setPackage(packageName)
-                        .putExtra(MainActivity.EXTRA_OCR_TEXT, text)
+                        .putExtra(MainActivity.EXTRA_OCR_TEXT, visionText.text.trim())
+                        .putExtra(MainActivity.EXTRA_SCREEN_IMAGE_BASE64, encodedImage)
+                    finished = true
                     sendBroadcast(result)
                     stopSelf()
                 }
