@@ -79,7 +79,7 @@ class MainActivity : Activity() {
                     match == null || "${match.groupValues[1].uppercase()}. ${match.groupValues[2].trim()}" !in choiceLines
                 }.joinToString("\n").trim()
                 questionInput.setText(remainingQuestion)
-                choicesInput.setText(detectedChoices.joinToString("\\n") { "${it.letter}. ${it.text}" })
+                choicesInput.setText(detectedChoices.joinToString("\n") { "${it.letter}. ${it.text}" })
                 resultText.text = "Captured. I found ${detectedChoices.size} choices. Checking this practice question…"
                 requestAnswer()
             } else {
