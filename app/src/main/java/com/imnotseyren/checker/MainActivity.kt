@@ -66,25 +66,14 @@ class MainActivity : Activity() {
                 resultText.text = "No readable text was found. Try capturing a clearer screen."
                 return
             }
-            val choicePattern = Regex("^\\s*([A-D])\\s*[.)、:-]\\s*(.+?)\\s*$", RegexOption.IGNORE_CASE)
-            val lines = recognizedText.lines()
-            val detectedChoices = lines.mapNotNull { line ->
-                val match = choicePattern.matchEntire(line) ?: return@mapNotNull null
-                AnswerChoice(match.groupValues[1].uppercase(), match.groupValues[2].trim())
-            }.distinctBy { it.letter }
-            if (detectedChoices.size >= 2) {
-                val choiceLines = detectedChoices.map { "${it.letter}. ${it.text}" }.toSet()
-                val remainingQuestion = lines.filter { line ->
-                    val match = choicePattern.matchEntire(line)
-                    match == null || "${match.groupValues[1].uppercase()}. ${match.groupValues[2].trim()}" !in choiceLines
-                }.joinToString("\n").trim()
-                questionInput.setText(remainingQuestion)
-                choicesInput.setText(detectedChoices.joinToString("\n") { "${it.letter}. ${it.text}" })
-                resultText.text = "Captured. I found ${detectedChoices.size} choices. Checking this practice question…"
+            val parsedScreen = PracticeQuestionParser.parse(recognizedText)
+            questionInput.setText(parsedScreen.context)
+            choicesInput.setText(parsedScreen.choices.joinToString("\n") { "${it.letter}. ${it.text}" })
+            if (parsedScreen.choices.size >= 2) {
+                resultText.text = "Captured the screen context and ${parsedScreen.choices.size} choices. Checking this practice question…"
                 requestAnswer()
             } else {
-                questionInput.setText(recognizedText)
-                resultText.text = "Captured the screen text. I couldn't confidently separate the choices, so check or enter them below."
+                resultText.text = "Captured all readable screen text. I couldn't confidently separate at least two choices, so review the text before checking."
             }
         }
     }
@@ -167,7 +156,7 @@ class MainActivity : Activity() {
             setOnClickListener { requestAnswer() }
         }
         resultText = TextView(this).apply {
-            text = "Tap the floating C or Capture screen to begin."
+            text = "Tap the floating blue figure or Capture screen to begin."
             textSize = 16f
             setPadding(0, 18, 0, 0)
         }
@@ -339,7 +328,7 @@ class MainActivity : Activity() {
                             sendBroadcast(
                                 Intent(ACTION_SHOW_ANSWER)
                                     .setPackage(packageName)
-                                    .putExtra(EXTRA_ANSWER, "Practice answer: $parsed")
+                                    .putExtra(EXTRA_ANSWER, parsed)
                             )
                         }
                     }
