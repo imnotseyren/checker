@@ -76,7 +76,8 @@ class FloatingWidgetService : Service() {
                 MotionEvent.ACTION_UP -> {
                     if (!dragged) {
                         val launch = Intent(this, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .setAction(MainActivity.ACTION_CAPTURE_SCREEN)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                         startActivity(launch)
                     }
                     true
