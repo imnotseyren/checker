@@ -20,6 +20,12 @@
             </intent-filter>
         </activity>
 
+        <activity-alias
+            android:name=".CaptureActivity"
+            android:targetActivity=".MainActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".FloatingWidgetService"
             android:exported="false" />
