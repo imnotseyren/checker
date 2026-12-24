@@ -64,15 +64,23 @@ class MainActivity : Activity() {
             val imagePath = intent.getStringExtra(EXTRA_SCREEN_IMAGE_PATH)
             if (!error.isNullOrBlank()) {
                 resultText.text = error
+                publishAnswerBubble(error)
+                finishCaptureIfNeeded()
                 return
             }
             if (imagePath.isNullOrBlank()) {
-                resultText.text = "No screen image was received. Try capturing again."
+                val message = "No screen image was received. Try capturing again."
+                resultText.text = message
+                publishAnswerBubble(message)
+                finishCaptureIfNeeded()
                 return
             }
             val imageFile = File(imagePath)
             if (!imageFile.isFile || !imageFile.canRead()) {
-                resultText.text = "The captured image is no longer available. Please capture again."
+                val message = "The captured image is no longer available. Please capture again."
+                resultText.text = message
+                publishAnswerBubble(message)
+                finishCaptureIfNeeded()
                 return
             }
             try {
@@ -82,7 +90,10 @@ class MainActivity : Activity() {
                 requestAnswer(imageBase64)
             } catch (_: IOException) {
                 imageFile.delete()
-                resultText.text = "The captured image could not be read. Please try again."
+                val message = "The captured image could not be read. Please try again."
+                resultText.text = message
+                publishAnswerBubble(message)
+                finishCaptureIfNeeded()
             }
         }
     }
@@ -233,7 +244,10 @@ class MainActivity : Activity() {
 
         captureRequestInFlight = false
         if (resultCode != RESULT_OK || data == null) {
-            resultText.text = "Screen capture was cancelled. Nothing was captured."
+            val message = "Screen capture was cancelled. Nothing was captured."
+            resultText.text = message
+            publishAnswerBubble(message)
+            finishCaptureIfNeeded()
             return
         }
 
@@ -283,6 +297,7 @@ class MainActivity : Activity() {
             val message = "AI is not configured. Add the Gemini API key and rebuild check."
             resultText.text = message
             publishAnswerBubble(message)
+            finishCaptureIfNeeded()
             return
         }
 
@@ -338,6 +353,7 @@ class MainActivity : Activity() {
                     val message = "Couldn't reach AI. Check the connection and API key."
                     resultText.text = message
                     publishAnswerBubble(message)
+                    finishCaptureIfNeeded()
                 }
             }
 
@@ -354,10 +370,15 @@ class MainActivity : Activity() {
                         solveButton.isEnabled = true
                         resultText.text = parsed ?: failureMessage
                         publishAnswerBubble(parsed ?: failureMessage)
+                        finishCaptureIfNeeded()
                     }
                 }
             }
         })
+    }
+
+    private fun finishCaptureIfNeeded() {
+        if (captureOnly && !isFinishing) finish()
     }
 
     private fun publishAnswerBubble(message: String) {
