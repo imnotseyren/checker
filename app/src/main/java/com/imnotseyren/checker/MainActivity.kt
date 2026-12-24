@@ -327,9 +327,14 @@ class MainActivity : Activity() {
                 response.use {
                     val body = it.body?.string().orEmpty()
                     val parsed = if (it.isSuccessful) parseAndValidateAnswer(body, choices) else null
+                    val failureMessage = if (!it.isSuccessful) {
+                        "Gemini returned HTTP ${it.code}. Check the API key, quota, and model access."
+                    } else {
+                        "I couldn't verify a reliable choice. Please review the question and options."
+                    }
                     runOnUiThread {
                         solveButton.isEnabled = true
-                        resultText.text = parsed ?: "I couldn't verify a reliable choice. Please review the question and options."
+                        resultText.text = parsed ?: failureMessage
                         if (parsed != null) {
                             sendBroadcast(
                                 Intent(ACTION_SHOW_ANSWER)
