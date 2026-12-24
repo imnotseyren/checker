@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Base64
+import java.io.File
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -35,7 +37,7 @@ class MainActivity : Activity() {
         const val ACTION_CAPTURE_SCREEN = "com.imnotseyren.checker.CAPTURE_SCREEN"
         const val ACTION_OCR_RESULT = "com.imnotseyren.checker.OCR_RESULT"
         const val EXTRA_OCR_TEXT = "ocr_text"
-        const val EXTRA_SCREEN_IMAGE_BASE64 = "screen_image_base64"
+        const val EXTRA_SCREEN_IMAGE_PATH = "screen_image_path"
         const val EXTRA_OCR_ERROR = "ocr_error"
         const val ACTION_SHOW_ANSWER = "com.imnotseyren.checker.SHOW_ANSWER"
         const val EXTRA_ANSWER = "answer_text"
@@ -58,21 +60,29 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != ACTION_OCR_RESULT) return
             val error = intent.getStringExtra(EXTRA_OCR_ERROR)
-            val recognizedText = intent.getStringExtra(EXTRA_OCR_TEXT).orEmpty()
-            val screenImageBase64 = intent.getStringExtra(EXTRA_SCREEN_IMAGE_BASE64)
+            val imagePath = intent.getStringExtra(EXTRA_SCREEN_IMAGE_PATH)
             if (!error.isNullOrBlank()) {
                 resultText.text = error
                 return
             }
-            if (screenImageBase64.isNullOrBlank()) {
+            if (imagePath.isNullOrBlank()) {
                 resultText.text = "No screen image was received. Try capturing again."
                 return
             }
-            val parsedScreen = PracticeQuestionParser.parse(recognizedText)
-            questionInput.setText(parsedScreen.context)
-            choicesInput.setText(parsedScreen.choices.joinToString("\n") { "${it.letter}. ${it.text}" })
-            resultText.text = "Sending the captured screen image to AI for visual question and choice recognition…"
-            requestAnswer(screenImageBase64)
+            val imageFile = File(imagePath)
+            if (!imageFile.isFile || !imageFile.canRead()) {
+                resultText.text = "The captured image is no longer available. Please capture again."
+                return
+            }
+            try {
+                val imageBase64 = Base64.encodeToString(imageFile.readBytes(), Base64.NO_WRAP)
+                imageFile.delete()
+                resultText.text = "Sending the captured screen image to AI for visual question and choice recognition…"
+                requestAnswer(imageBase64)
+            } catch (_: IOException) {
+                imageFile.delete()
+                resultText.text = "The captured image could not be read. Please try again."
+            }
         }
     }
 
@@ -267,20 +277,22 @@ class MainActivity : Activity() {
 
         val prompt = """
             You are a careful tutor helping with practice and revision outside active tests.
-            Analyze the ATTACHED SCREENSHOT IMAGE directly. Do not rely on OCR text or
-            pre-parsed answer choices as the source of truth.
-            Inspect the entire image. Identify relevant page title, headings, instructions,
-            the actual question, and every visible answer choice with its letter.
+            If a screenshot image is attached, analyze it directly and treat it as authoritative.
+            Inspect the entire image. Identify the quiz/page title, subject context, instructions,
+            current question number, actual question, and every visible answer choice with its letter.
             Distinguish question text from labels, examples, navigation, and unrelated content.
+            If no image is attached, use the supplied question and choices below.
             If the question or important choices are cut off, blurry, obstructed, or ambiguous,
             do not guess: set can_answer=false and question_understood=false.
-            Reason through the question and choices, then select only a choice visibly present.
+            Reason through the question and choices, then select only a choice actually provided.
             Return ONLY JSON with: can_answer, question_understood, selected_option_letter,
             selected_option_text, confidence, reason, detected_title, detected_question,
             detected_choices. detected_choices must be an array of objects with letter and text.
-            Copy the selected option text as accurately as visible in the screenshot.
-            OCR TRANSCRIPT (optional aid only; image is authoritative):
+            Copy the selected option text accurately. Do not invent missing choices.
+            QUESTION / OCR CONTEXT:
             $question
+            PROVIDED CHOICES:
+            $rawChoices
         """.trimIndent()
 
         val parts = JSONArray().put(JSONObject().put("text", prompt))
