@@ -8,8 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
-import android.util.Base64
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -22,9 +23,6 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class ScreenCaptureService : Service() {
     companion object {
@@ -206,13 +204,18 @@ class ScreenCaptureService : Service() {
                 finishWithError("The screen image could not be encoded. Please try again.")
                 return
             }
-            val encodedImage = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
+            // Keep image bytes out of the broadcast Intent. Large Base64 extras can
+            // exceed Android's Binder transaction limit on high-resolution screens.
+            cacheDir.listFiles()
+                ?.filter { it.name.startsWith("check_capture_") && it.name.endsWith(".jpg") }
+                ?.forEach { it.delete() }
+            val imageFile = File(cacheDir, "check_capture_" + System.currentTimeMillis() + ".jpg")
+            FileOutputStream(imageFile).use { it.write(imageBytes) }
             if (!finished) {
                 finished = true
                 val result = Intent(MainActivity.ACTION_OCR_RESULT)
                     .setPackage(packageName)
-                    .putExtra(MainActivity.EXTRA_OCR_TEXT, "")
-                    .putExtra(MainActivity.EXTRA_SCREEN_IMAGE_BASE64, encodedImage)
+                    .putExtra(MainActivity.EXTRA_SCREEN_IMAGE_PATH, imageFile.absolutePath)
                 sendBroadcast(result)
                 stopSelf()
             }
