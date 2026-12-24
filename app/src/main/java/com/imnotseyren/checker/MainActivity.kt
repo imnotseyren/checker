@@ -246,13 +246,13 @@ class MainActivity : Activity() {
     private fun requestAnswer(screenImageBase64: String? = null) {
         val question = questionInput.text.toString().trim()
         val rawChoices = choicesInput.text.toString().trim()
-        if (question.isBlank()) {
+        if (screenImageBase64.isNullOrBlank() && question.isBlank()) {
             resultText.text = "Capture or enter a practice question first."
             return
         }
 
         val choices = parseChoices(rawChoices)
-        if (choices.size < 2) {
+        if (screenImageBase64.isNullOrBlank() && choices.size < 2) {
             resultText.text = "I couldn't identify at least two choices. Use one per line, like A. First option."
             return
         }
@@ -359,7 +359,19 @@ class MainActivity : Activity() {
             val letter = answer.optString("selected_option_letter").trim().uppercase()
             val selectedText = answer.optString("selected_option_text").trim()
             val confidence = answer.optDouble("confidence", 0.0)
-            val matchedChoice = choices.firstOrNull { it.letter == letter } ?: return null
+            val detectedChoices = answer.optJSONArray("detected_choices")
+            val visualChoices = if (detectedChoices != null) {
+                (0 until detectedChoices.length()).mapNotNull { index ->
+                    val item = detectedChoices.optJSONObject(index) ?: return@mapNotNull null
+                    val choiceLetter = item.optString("letter").trim().uppercase()
+                    val choiceText = item.optString("text").trim()
+                    if (choiceLetter in listOf("A", "B", "C", "D") && choiceText.isNotBlank()) {
+                        AnswerChoice(choiceLetter, choiceText)
+                    } else null
+                }.distinctBy { it.letter }
+            } else emptyList()
+            val validationChoices = if (visualChoices.size >= 2) visualChoices else choices
+            val matchedChoice = validationChoices.firstOrNull { it.letter == letter } ?: return null
             if (normalize(selectedText) != normalize(matchedChoice.text)) return null
             if (confidence < 0.70) return null
             "$letter. ${matchedChoice.text}"
