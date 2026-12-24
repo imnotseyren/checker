@@ -36,6 +36,8 @@ class MainActivity : Activity() {
         const val ACTION_OCR_RESULT = "com.imnotseyren.checker.OCR_RESULT"
         const val EXTRA_OCR_TEXT = "ocr_text"
         const val EXTRA_OCR_ERROR = "ocr_error"
+        const val ACTION_SHOW_ANSWER = "com.imnotseyren.checker.SHOW_ANSWER"
+        const val EXTRA_ANSWER = "answer_text"
         private const val REQUEST_SCREEN_CAPTURE = 4102
     }
 
@@ -310,6 +312,13 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         solveButton.isEnabled = true
                         resultText.text = parsed ?: "I couldn't verify a reliable choice. Please review the question and options."
+                        if (parsed != null) {
+                            sendBroadcast(
+                                Intent(ACTION_SHOW_ANSWER)
+                                    .setPackage(packageName)
+                                    .putExtra(EXTRA_ANSWER, "Practice answer: $parsed")
+                            )
+                        }
                     }
                 }
             }
