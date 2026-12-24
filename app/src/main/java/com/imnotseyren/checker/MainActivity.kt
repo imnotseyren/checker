@@ -218,6 +218,8 @@ class MainActivity : Activity() {
         } else {
             startService(serviceIntent)
         }
+        // Return to the app that was underneath check before the one-shot frame is read.
+        moveTaskToBack(true)
     }
 
     private fun parseChoices(raw: String): List<AnswerChoice> {
