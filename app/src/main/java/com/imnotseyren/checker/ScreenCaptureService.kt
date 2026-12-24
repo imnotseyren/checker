@@ -20,7 +20,6 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
-import androidx.annotation.RequiresApi
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -130,9 +129,11 @@ class ScreenCaptureService : Service() {
                 override fun onStop() {
                     stopSelf()
                 }
-            }, worker)
+            }, worker!!)
 
-            imageReader?.setOnImageAvailableListener({ reader ->
+            // Let the consent activity move away so the frame comes from the app the user was viewing.
+            worker?.postDelayed({
+                imageReader?.setOnImageAvailableListener({ reader ->
                 if (finished) return@setOnImageAvailableListener
                 val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
                 val bitmap = imageToBitmap(image)
@@ -142,7 +143,8 @@ class ScreenCaptureService : Service() {
                 } else {
                     recognizeText(bitmap)
                 }
-            }, worker)
+                }, worker)
+            }, 900L)
 
             virtualDisplay = projection?.createVirtualDisplay(
                 "check-one-shot-capture",
