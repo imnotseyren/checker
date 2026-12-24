@@ -43,7 +43,7 @@ class ScreenCaptureService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        workerThread = HandlerThread("check-screen-ocr").also { it.start() }
+        workerThread = HandlerThread("check-screen-capture").also { it.start() }
         worker = Handler(workerThread!!.looper)
     }
 
@@ -77,7 +77,7 @@ class ScreenCaptureService : Service() {
             Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle("check is capturing one frame")
-                .setContentText("Reading screen text for your practice session")
+                .setContentText("Preparing your requested practice screenshot")
                 .setOngoing(true)
                 .build()
         } else {
@@ -85,7 +85,7 @@ class ScreenCaptureService : Service() {
             Notification.Builder(this)
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle("check is capturing one frame")
-                .setContentText("Reading screen text")
+                .setContentText("Preparing captured screenshot")
                 .build()
         }
 
@@ -145,7 +145,7 @@ class ScreenCaptureService : Service() {
                 if (bitmap == null) {
                     finishWithError("The screen frame could not be decoded. Try again.")
                 } else {
-                    recognizeText(bitmap)
+                    prepareScreenshot(bitmap)
                 }
             }, worker)
 
@@ -191,7 +191,7 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun recognizeText(bitmap: Bitmap) {
+    private fun prepareScreenshot(bitmap: Bitmap) {
         try {
             // Send the captured screenshot itself. The vision model performs OCR,
             // layout understanding, question detection, and choice extraction.
