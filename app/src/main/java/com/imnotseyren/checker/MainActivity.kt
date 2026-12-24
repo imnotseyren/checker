@@ -35,6 +35,7 @@ class MainActivity : Activity() {
         const val ACTION_CAPTURE_SCREEN = "com.imnotseyren.checker.CAPTURE_SCREEN"
         const val ACTION_OCR_RESULT = "com.imnotseyren.checker.OCR_RESULT"
         const val EXTRA_OCR_TEXT = "ocr_text"
+        const val EXTRA_SCREEN_IMAGE_BASE64 = "screen_image_base64"
         const val EXTRA_OCR_ERROR = "ocr_error"
         const val ACTION_SHOW_ANSWER = "com.imnotseyren.checker.SHOW_ANSWER"
         const val EXTRA_ANSWER = "answer_text"
@@ -58,23 +59,20 @@ class MainActivity : Activity() {
             if (intent?.action != ACTION_OCR_RESULT) return
             val error = intent.getStringExtra(EXTRA_OCR_ERROR)
             val recognizedText = intent.getStringExtra(EXTRA_OCR_TEXT).orEmpty()
+            val screenImageBase64 = intent.getStringExtra(EXTRA_SCREEN_IMAGE_BASE64)
             if (!error.isNullOrBlank()) {
                 resultText.text = error
                 return
             }
-            if (recognizedText.isBlank()) {
-                resultText.text = "No readable text was found. Try capturing a clearer screen."
+            if (screenImageBase64.isNullOrBlank()) {
+                resultText.text = "No screen image was received. Try capturing again."
                 return
             }
             val parsedScreen = PracticeQuestionParser.parse(recognizedText)
             questionInput.setText(parsedScreen.context)
             choicesInput.setText(parsedScreen.choices.joinToString("\n") { "${it.letter}. ${it.text}" })
-            if (parsedScreen.choices.size >= 2) {
-                resultText.text = "Captured the screen context and ${parsedScreen.choices.size} choices. Checking this practice question…"
-                requestAnswer()
-            } else {
-                resultText.text = "Captured all readable screen text. I couldn't confidently separate at least two choices, so review the text before checking."
-            }
+            resultText.text = "Sending the captured screen image to AI for visual question and choice recognition…"
+            requestAnswer(screenImageBase64)
         }
     }
 
@@ -245,7 +243,7 @@ class MainActivity : Activity() {
             .trim()
             .replace(Regex("\\s+"), " ")
 
-    private fun requestAnswer() {
+    private fun requestAnswer(screenImageBase64: String? = null) {
         val question = questionInput.text.toString().trim()
         val rawChoices = choicesInput.text.toString().trim()
         if (question.isBlank()) {
@@ -267,34 +265,34 @@ class MainActivity : Activity() {
         solveButton.isEnabled = false
         resultText.text = "Understanding the question and checking each choice…"
 
-        val choiceJson = JSONArray()
-        choices.forEach { choice ->
-            choiceJson.put(JSONObject().put("letter", choice.letter).put("text", choice.text))
-        }
-
         val prompt = """
             You are a careful tutor helping with practice and revision outside active tests.
-            The SCREEN CONTEXT may contain a page title, lesson heading, directions, labels,
-            and the actual question. Use the whole context to understand the page, but identify
-            what is actually being asked before evaluating choices. Do not mistake a title or
-            instruction heading for the question itself.
-            Do not guess from the position, frequency, or visual proximity of a letter.
-            Evaluate each supplied choice by its meaning, then map the selected choice's exact
-            text back to its supplied letter. The choices are structured data; letters are labels.
-            Select only one choice actually present. If the actual question is missing,
-            incomplete, ambiguous, unreadable, or no option can be justified, set can_answer
-            to false and question_understood to false.
+            Analyze the ATTACHED SCREENSHOT IMAGE directly. Do not rely on OCR text or
+            pre-parsed answer choices as the source of truth.
+            Inspect the entire image. Identify relevant page title, headings, instructions,
+            the actual question, and every visible answer choice with its letter.
+            Distinguish question text from labels, examples, navigation, and unrelated content.
+            If the question or important choices are cut off, blurry, obstructed, or ambiguous,
+            do not guess: set can_answer=false and question_understood=false.
+            Reason through the question and choices, then select only a choice visibly present.
             Return ONLY JSON with: can_answer, question_understood, selected_option_letter,
-            selected_option_text, confidence, reason. Copy the selected option text exactly.
-            SCREEN CONTEXT:
+            selected_option_text, confidence, reason, detected_title, detected_question,
+            detected_choices. detected_choices must be an array of objects with letter and text.
+            Copy the selected option text as accurately as visible in the screenshot.
+            OCR TRANSCRIPT (optional aid only; image is authoritative):
             $question
-            CHOICES:
-            $choiceJson
         """.trimIndent()
+
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        if (!screenImageBase64.isNullOrBlank()) {
+            parts.put(JSONObject().put("inline_data", JSONObject()
+                .put("mime_type", "image/jpeg")
+                .put("data", screenImageBase64)))
+        }
 
         val requestJson = JSONObject().apply {
             put("contents", JSONArray().put(JSONObject().apply {
-                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                put("parts", parts)
             }))
             put("generationConfig", JSONObject().apply {
                 put("temperature", 0.0)
