@@ -140,7 +140,7 @@ class FloatingWidgetService : Service() {
                         val launch = Intent().apply {
                             setClassName(packageName, "$packageName.CaptureActivity")
                             action = MainActivity.ACTION_CAPTURE_SCREEN
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                         }
                         startActivity(launch)
                     }
@@ -160,7 +160,7 @@ class FloatingWidgetService : Service() {
         val anchor = widgetParams ?: return
         val letter = Regex("^\\s*([A-D])(?:[.): -]|$)", RegexOption.IGNORE_CASE)
             .find(answer)?.groupValues?.getOrNull(1)?.uppercase().orEmpty()
-        val detail = answer.substringAfter(". ", "").ifBlank { answer }
+        val detail = if (letter.isNotBlank()) answer.substringAfter(". ", answer) else answer
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
