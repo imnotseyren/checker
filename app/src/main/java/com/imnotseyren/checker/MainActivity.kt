@@ -144,7 +144,7 @@ class MainActivity : Activity() {
         }
 
         val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent")
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
             .addHeader("x-goog-api-key", BuildConfig.GEMINI_API_KEY)
             .post(requestJson.toString().toRequestBody("application/json".toMediaType()))
             .build()
