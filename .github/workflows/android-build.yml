@@ -57,6 +57,15 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Verify Gemini API key is configured
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [[ -z "$GEMINI_API_KEY" ]]; then
+            echo "::error::GEMINI_API_KEY repository secret is missing. Refusing to publish a nonfunctional APK."
+            exit 1
+          fi
+
       - name: Build debug APK
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
