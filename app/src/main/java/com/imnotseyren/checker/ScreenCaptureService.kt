@@ -131,11 +131,15 @@ class ScreenCaptureService : Service() {
                 }
             }, worker!!)
 
-            // Let the consent activity move away so the frame comes from the app the user was viewing.
-            worker?.postDelayed({
-                imageReader?.setOnImageAvailableListener({ reader ->
-                if (finished) return@setOnImageAvailableListener
+            // Register the listener before creating the virtual display so its first frame
+            // cannot be lost while the consent activity is transitioning away.
+            var acceptFrames = false
+            imageReader?.setOnImageAvailableListener({ reader ->
                 val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                if (finished || !acceptFrames) {
+                    image.close()
+                    return@setOnImageAvailableListener
+                }
                 val bitmap = imageToBitmap(image)
                 image.close()
                 if (bitmap == null) {
@@ -143,8 +147,7 @@ class ScreenCaptureService : Service() {
                 } else {
                     recognizeText(bitmap)
                 }
-                }, worker)
-            }, 900L)
+            }, worker)
 
             virtualDisplay = projection?.createVirtualDisplay(
                 "check-one-shot-capture",
@@ -157,6 +160,8 @@ class ScreenCaptureService : Service() {
                 worker
             )
 
+            // Give Android time to return to the previously visible app before accepting a frame.
+            worker?.postDelayed({ acceptFrames = true }, 900L)
             worker?.postDelayed({
                 if (!finished) finishWithError("Screen capture timed out. Please try again.")
             }, CAPTURE_TIMEOUT_MS)
