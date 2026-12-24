@@ -66,8 +66,25 @@ class MainActivity : Activity() {
                 resultText.text = "No readable text was found. Try capturing a clearer screen."
                 return
             }
-            questionInput.setText(recognizedText)
-            resultText.text = "Screen captured. Review the recognized text, then add or check the choices."
+            val choicePattern = Regex("^\\s*([A-D])\\s*[.)、:-]\\s*(.+?)\\s*$", RegexOption.IGNORE_CASE)
+            val lines = recognizedText.lines()
+            val detectedChoices = lines.mapNotNull { line ->
+                val match = choicePattern.matchEntire(line) ?: return@mapNotNull null
+                AnswerChoice(match.groupValues[1].uppercase(), match.groupValues[2].trim())
+            }.distinctBy { it.letter }
+            if (detectedChoices.size >= 2) {
+                val choiceLines = detectedChoices.map { "${it.letter}. ${it.text}" }.toSet()
+                val remainingQuestion = lines.filter { line ->
+                    val match = choicePattern.matchEntire(line)
+                    match == null || "${match.groupValues[1].uppercase()}. ${match.groupValues[2].trim()}" !in choiceLines
+                }.joinToString("\\n").trim()
+                questionInput.setText(remainingQuestion)
+                choicesInput.setText(detectedChoices.joinToString("\\n") { "${it.letter}. ${it.text}" })
+                resultText.text = "Captured. I found ${detectedChoices.size} choices—review the text before checking your practice answer."
+            } else {
+                questionInput.setText(recognizedText)
+                resultText.text = "Captured the screen text. I couldn't confidently separate the choices, so check or enter them below."
+            }
         }
     }
 
