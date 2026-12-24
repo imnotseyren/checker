@@ -370,7 +370,7 @@ class MainActivity : Activity() {
             val matchedChoice = choices.firstOrNull { it.letter == letter } ?: return null
             if (normalize(selectedText) != normalize(matchedChoice.text)) return null
             if (confidence < 0.70) return null
-            letter
+            "$letter. ${matchedChoice.text}"
         } catch (_: Exception) {
             null
         }
