@@ -222,7 +222,7 @@ class ScreenCaptureService : Service() {
                     output.toByteArray()
                 }
                 snapshot.recycle()
-                val move = GeminiChessAnalyzer.bestMoveForImage(bytes, side)
+                val move = GeminiChessAnalyzer.bestMoveForImage(this@ScreenCaptureService, bytes, side)
                 publishMove(move)
             } catch (error: Exception) {
                 publishMove("Try again")
