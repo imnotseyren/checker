@@ -1,59 +1,67 @@
 package com.imnotseyren.checker
 
-import android.content.Intent
-import android.media.projection.MediaProjectionManager
-import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
-import android.view.ViewGroup
 import android.text.InputType
-import android.widget.EditText
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 
 class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
-    private var sideToMove = "White"
+    private lateinit var keyField: EditText
+    private lateinit var analyzeButton: Button
+    private lateinit var imagePreview: ImageView
+    private lateinit var progress: ProgressBar
+    private lateinit var result: TextView
+    private var selectedImage: Bitmap? = null
 
-    private val projectionConsent = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val data = result.data
-        if (result.resultCode == RESULT_OK && data != null) {
-            startCaptureSession(result.resultCode, data)
-        } else {
-            status.text = "Screen-capture permission was not granted."
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) {
+            status.text = "No image selected."
+            return@registerForActivityResult
+        }
+        try {
+            contentResolver.openInputStream(uri)?.use { stream ->
+                val source = BitmapFactory.decodeStream(stream)
+                    ?: throw IllegalArgumentException("That image could not be opened.")
+                val scaled = scaleForAnalysis(source)
+                if (scaled !== source) source.recycle()
+                selectedImage?.recycle()
+                selectedImage = scaled
+                imagePreview.setImageBitmap(scaled)
+                imagePreview.visibility = View.VISIBLE
+                analyzeButton.isEnabled = true
+                result.text = "Ready to analyze your saved practice position."
+                status.text = "Image loaded. Check that the entire chessboard is visible."
+            } ?: throw IllegalArgumentException("Could not read the selected image.")
+        } catch (error: Exception) {
+            status.text = error.message ?: "Could not load that image."
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sideToMove = getSharedPreferences("checker_settings", MODE_PRIVATE)
-            .getString("side_to_move", "White") ?: "White"
-        buildSetupScreen()
+        buildScreen()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (::status.isInitialized && !Settings.canDrawOverlays(this)) {
-            status.text = "Allow CHECKER to display over other apps, then return here."
-        } else if (::status.isInitialized &&
-            getSharedPreferences("checker_settings", MODE_PRIVATE)
-                .getBoolean("capture_active", false)) {
-            status.text = "Capture session active. The pawn widget is ready."
-        }
-    }
-
-    private fun buildSetupScreen() {
+    private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 32, 24, 24)
+            setPadding(24, 24, 24, 24)
         }
 
         root.addView(TextView(this).apply {
@@ -62,145 +70,152 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
-
         root.addView(TextView(this).apply {
-            text = "Floating chess-position analysis"
-            textSize = 14f
+            text = "CHESS PRACTICE ANALYZER"
+            textSize = 13f
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 24)
+            setPadding(0, 6, 0, 16)
         })
 
         root.addView(TextView(this).apply {
             text = "GEMINI API KEY"
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 4)
         })
-
-        val apiKeyField = EditText(this).apply {
+        keyField = EditText(this).apply {
             hint = if (GeminiKeyStore.hasKey(this@MainActivity)) {
-                "Gemini key saved securely on this device"
+                "Key saved securely on this device"
             } else {
                 "Paste your Gemini API key"
             }
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
-        root.addView(apiKeyField, fullWidthParams())
+        root.addView(keyField, fullWidthParams())
 
-        val saveKey = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "Save Gemini key"
             setOnClickListener {
                 try {
-                    GeminiKeyStore.save(this@MainActivity, apiKeyField.text.toString().trim())
-                    apiKeyField.text.clear()
-                    apiKeyField.hint = "Gemini key saved securely on this device"
-                    status.text = "Gemini key saved on this device."
+                    GeminiKeyStore.save(this@MainActivity, keyField.text.toString().trim())
+                    keyField.text.clear()
+                    keyField.hint = "Key saved securely on this device"
+                    status.text = "Gemini key saved."
                 } catch (error: Exception) {
-                    status.text = error.message ?: "Could not save the Gemini key."
+                    status.text = error.message ?: "Could not save the key."
                 }
             }
-        }
-        root.addView(saveKey, fullWidthParams())
+        }, fullWidthParams())
 
-        val clearKey = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "Clear saved key"
             setOnClickListener {
                 try {
                     GeminiKeyStore.clear(this@MainActivity)
-                    apiKeyField.hint = "Paste your Gemini API key"
-                    status.text = "Saved Gemini key cleared."
+                    keyField.hint = "Paste your Gemini API key"
+                    status.text = "Saved key cleared."
                 } catch (_: Exception) {
                     status.text = "Could not clear the saved key."
                 }
             }
-        }
-        root.addView(clearKey, fullWidthParams())
+        }, fullWidthParams())
 
         root.addView(TextView(this).apply {
-            text = "SIDE YOU ARE PLAYING"
+            text = "Choose an image of a saved puzzle, study position, or completed game. CHECKER does not capture your live screen or provide moves during an active match."
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 0)
+            setPadding(0, 16, 0, 12)
         })
 
-        val sideRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        root.addView(Button(this).apply {
+            text = "Choose saved chessboard image"
+            setOnClickListener { imagePicker.launch("image/*") }
+        }, fullWidthParams())
+
+        imagePreview = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = View.GONE
+            contentDescription = "Selected saved chessboard image"
+        }
+        root.addView(imagePreview, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(260)
+        ))
+
+        analyzeButton = Button(this).apply {
+            text = "Analyze practice position"
+            isEnabled = false
+            setOnClickListener { analyzeSelectedImage() }
+        }
+        root.addView(analyzeButton, fullWidthParams())
+
+        progress = ProgressBar(this).apply { visibility = View.GONE }
+        root.addView(progress)
+
+        result = TextView(this).apply {
+            text = "Your analysis result will appear here."
+            textSize = 21f
             gravity = Gravity.CENTER
+            setPadding(0, 16, 0, 12)
+            setTypeface(null, android.graphics.Typeface.BOLD)
         }
-        val white = Button(this).apply { text = "White" }
-        val black = Button(this).apply { text = "Black" }
-        fun updateSideButtons() {
-            white.isEnabled = sideToMove != "White"
-            black.isEnabled = sideToMove != "Black"
-        }
-        white.setOnClickListener {
-            sideToMove = "White"
-            saveSide()
-            updateSideButtons()
-        }
-        black.setOnClickListener {
-            sideToMove = "Black"
-            saveSide()
-            updateSideButtons()
-        }
-        sideRow.addView(white)
-        sideRow.addView(black)
-        root.addView(sideRow)
-        updateSideButtons()
-
-        val enableOverlay = Button(this).apply {
-            text = "Allow floating pawn"
-            setOnClickListener {
-                if (!Settings.canDrawOverlays(this@MainActivity)) {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:$packageName")
-                        )
-                    )
-                } else {
-                    startWidget()
-                    status.text = "Floating pawn permission is ready."
-                }
-            }
-        }
-        root.addView(enableOverlay, fullWidthParams())
-
-        val start = Button(this).apply {
-            text = "Start capture session"
-            setOnClickListener { beginCaptureSetup() }
-        }
-        root.addView(start, fullWidthParams())
-
-        val stop = Button(this).apply {
-            text = "Stop CHECKER"
-            setOnClickListener {
-                stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
-                stopService(Intent(this@MainActivity, FloatingWidgetService::class.java))
-                getSharedPreferences("checker_settings", MODE_PRIVATE)
-                    .edit().putBoolean("capture_active", false).apply()
-                status.text = "CHECKER stopped."
-            }
-        }
-        root.addView(stop, fullWidthParams())
+        root.addView(result)
 
         status = TextView(this).apply {
-            text = "Allow the floating pawn, choose your side, then start a capture session."
-            textSize = 13f
+            text = "Save your Gemini key, then choose a saved practice image."
+            textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 0)
         }
         root.addView(status)
 
-        root.addView(TextView(this).apply {
-            text = "Your Gemini key is encrypted with Android Keystore on this device. Android requires screen-capture consent for each new capture session; one approval keeps it active while you use the pawn. Reopen CHECKER and press Stop CHECKER to end it."
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 0)
-        })
-
         setContentView(root)
+    }
+
+    private fun analyzeSelectedImage() {
+        val bitmap = selectedImage ?: run {
+            status.text = "Choose a saved chessboard image first."
+            return
+        }
+        if (!GeminiKeyStore.hasKey(this)) {
+            status.text = "Save your Gemini API key first."
+            return
+        }
+
+        analyzeButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        result.text = "Analyzing…"
+        status.text = "Sending the selected image securely to Google Gemini."
+
+        val bytes = ByteArrayOutputStream().use { output ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)
+            output.toByteArray()
+        }
+
+        lifecycleScope.launch {
+            try {
+                result.text = GeminiChessAnalyzer.analyzeSavedPosition(this@MainActivity, bytes)
+                status.text = "Analysis complete. Verify the move on a chessboard before using it."
+            } catch (error: Exception) {
+                result.text = "No reliable move"
+                status.text = error.message ?: "Analysis failed. Check your connection and API key."
+            } finally {
+                progress.visibility = View.GONE
+                analyzeButton.isEnabled = selectedImage != null
+            }
+        }
+    }
+
+    private fun scaleForAnalysis(source: Bitmap): Bitmap {
+        val maxDimension = 1400
+        val largest = maxOf(source.width, source.height)
+        if (largest <= maxDimension) return source
+        val ratio = maxDimension.toFloat() / largest
+        return Bitmap.createScaledBitmap(
+            source,
+            (source.width * ratio).toInt().coerceAtLeast(1),
+            (source.height * ratio).toInt().coerceAtLeast(1),
+            true
+        )
     }
 
     private fun fullWidthParams() = LinearLayout.LayoutParams(
@@ -208,57 +223,11 @@ class MainActivity : ComponentActivity() {
         ViewGroup.LayoutParams.WRAP_CONTENT
     )
 
-    private fun saveSide() {
-        getSharedPreferences("checker_settings", MODE_PRIVATE)
-            .edit().putString("side_to_move", sideToMove).apply()
-    }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    private fun beginCaptureSetup() {
-        if (!GeminiKeyStore.hasKey(this)) {
-            status.text = "Save your Gemini API key first."
-            return
-        }
-        if (!Settings.canDrawOverlays(this)) {
-            status.text = "First allow CHECKER to display over other apps."
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-            )
-            return
-        }
-
-        val active = getSharedPreferences("checker_settings", MODE_PRIVATE)
-            .getBoolean("capture_active", false)
-        if (active) {
-            startWidget()
-            status.text = "Capture session is already active. Return to your chessboard."
-            moveTaskToBack(true)
-            return
-        }
-
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projectionConsent.launch(manager.createScreenCaptureIntent())
-    }
-
-    private fun startCaptureSession(resultCode: Int, data: Intent) {
-        saveSide()
-        val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
-            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
-            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
-        }
-        try {
-            ContextCompat.startForegroundService(this, serviceIntent)
-            startWidget()
-            status.text = "CHECKER is active. Return to your chessboard and tap ♟."
-            moveTaskToBack(true)
-        } catch (error: Exception) {
-            status.text = error.message ?: "Could not start the capture session."
-        }
-    }
-
-    private fun startWidget() {
-        startService(Intent(this, FloatingWidgetService::class.java))
+    override fun onDestroy() {
+        selectedImage?.recycle()
+        selectedImage = null
+        super.onDestroy()
     }
 }
