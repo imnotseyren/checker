@@ -86,13 +86,14 @@ class ScreenCaptureService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
 
+        startCaptureForeground()
         if (resultCode == 0 || resultData == null) {
             publishMove("Capture permission required")
             stopSelf()
             return START_NOT_STICKY
         }
 
-        startCaptureForeground()
+
         getSharedPreferences("checker_settings", MODE_PRIVATE).edit()
             .putBoolean("capture_active", true).apply()
         startProjection(resultCode, resultData)
@@ -178,6 +179,7 @@ class ScreenCaptureService : Service() {
                 null,
                 worker
             )
+            check(virtualDisplay != null) { "Android could not create the screen display." }
         } catch (error: Exception) {
             publishMove("Capture unavailable")
             getSharedPreferences("checker_settings", MODE_PRIVATE).edit()
