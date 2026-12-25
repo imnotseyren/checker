@@ -125,16 +125,18 @@ class FloatingWidgetService : Service() {
     private fun requestAnalysis() {
         val side = getSharedPreferences("checker_settings", MODE_PRIVATE)
             .getString("side_to_move", "White") ?: "White"
-        showMove("…")
-        val captureIntent = Intent(this, ScreenCaptureService::class.java).apply {
-            action = ScreenCaptureService.ACTION_CAPTURE_FRAME
-            putExtra(ScreenCaptureService.EXTRA_SIDE_TO_MOVE, side)
-        }
-        try {
-            startService(captureIntent)
-        } catch (_: Exception) {
+        val captureActive = getSharedPreferences("checker_settings", MODE_PRIVATE)
+            .getBoolean("capture_active", false)
+        if (!captureActive) {
             showMove("Start capture")
+            return
         }
+        showMove("…")
+        sendBroadcast(
+            Intent(ScreenCaptureService.ACTION_CAPTURE_FRAME)
+                .setPackage(packageName)
+                .putExtra(ScreenCaptureService.EXTRA_SIDE_TO_MOVE, side)
+        )
     }
 
     private fun showMove(move: String) {
