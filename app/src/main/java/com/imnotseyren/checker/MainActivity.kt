@@ -5,35 +5,39 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.graphics.Typeface
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 /**
- * CHECKER practice build.
- *
- * This first milestone accepts a saved chess puzzle/position image.
- * It deliberately does not capture another app's live screen or float
- * move recommendations over an active game.
+ * CHECKER: Gemini-powered chess puzzle/practice analyzer.
+ * Images are selected from saved offline practice positions.
  */
 class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var move: TextView
     private lateinit var preview: ImageView
+    private lateinit var analyzeButton: Button
+    private var selectedImage: Uri? = null
+    private var sideToMove = "White"
 
     private val imagePicker = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        if (uri == null) return@registerForActivityResult
-        preview.setImageURI(uri)
-        preview.visibility = View.VISIBLE
-        status.text = "Practice image selected"
-        move.text = "—"
-        // AI provider integration is intentionally pending provider selection.
+        if (uri != null) {
+            selectedImage = uri
+            preview.setImageURI(uri)
+            preview.visibility = View.VISIBLE
+            move.text = "—"
+            status.text = "Practice position ready"
+            analyzeButton.isEnabled = true
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,22 +46,56 @@ class MainActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 36, 28, 28)
+            setPadding(24, 28, 24, 24)
         }
 
         val title = TextView(this).apply {
             text = "♟  CHECKER"
-            textSize = 25f
+            textSize = 26f
             typeface = Typeface.DEFAULT_BOLD
         }
         root.addView(title)
 
         status = TextView(this).apply {
-            text = "CHESS PRACTICE"
-            textSize = 13f
-            setPadding(0, 24, 0, 18)
+            text = "CHESS PRACTICE ANALYSIS"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, 14, 0, 12)
         }
         root.addView(status)
+
+        val sideLabel = TextView(this).apply {
+            text = "SIDE TO MOVE"
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }
+        root.addView(sideLabel)
+
+        val sideRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val whiteButton = Button(this).apply { text = "White" }
+        val blackButton = Button(this).apply { text = "Black" }
+        sideRow.addView(whiteButton)
+        sideRow.addView(blackButton)
+        root.addView(sideRow)
+
+        fun refreshSideButtons() {
+            whiteButton.isEnabled = sideToMove != "White"
+            blackButton.isEnabled = sideToMove != "Black"
+        }
+        whiteButton.setOnClickListener {
+            sideToMove = "White"
+            refreshSideButtons()
+            move.text = "—"
+        }
+        blackButton.setOnClickListener {
+            sideToMove = "Black"
+            refreshSideButtons()
+            move.text = "—"
+        }
+        refreshSideButtons()
 
         preview = ImageView(this).apply {
             adjustViewBounds = true
@@ -70,27 +108,58 @@ class MainActivity : ComponentActivity() {
 
         move = TextView(this).apply {
             text = "—"
-            textSize = 38f
+            textSize = 42f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(0, 22, 0, 22)
+            setPadding(0, 18, 0, 18)
         }
         root.addView(move)
 
-        val choose = Button(this).apply {
-            text = "Choose practice position"
+        val chooseButton = Button(this).apply {
+            text = "Choose practice image"
             setOnClickListener { imagePicker.launch("image/*") }
         }
-        root.addView(choose)
+        root.addView(chooseButton)
 
-        val note = TextView(this).apply {
-            text = "Select a saved puzzle or practice-board image. AI analysis will be connected after an AI provider is selected."
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 0)
+        analyzeButton = Button(this).apply {
+            text = "Analyze position"
+            isEnabled = false
+            setOnClickListener { analyzeSelectedPosition() }
         }
-        root.addView(note)
+        root.addView(analyzeButton)
+
+        val footer = TextView(this).apply {
+            text = "For saved chess puzzles and offline practice positions."
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 0)
+        }
+        root.addView(footer)
 
         setContentView(root)
+    }
+
+    private fun analyzeSelectedPosition() {
+        val uri = selectedImage ?: return
+        analyzeButton.isEnabled = false
+        move.text = "…"
+        status.text = "Analyzing"
+
+        lifecycleScope.launch {
+            try {
+                val bestMove = GeminiChessAnalyzer.bestPracticeMove(
+                    this@MainActivity,
+                    uri,
+                    sideToMove
+                )
+                move.text = bestMove
+                status.text = " "
+            } catch (error: Exception) {
+                move.text = "—"
+                status.text = error.message ?: "Analysis failed. Try again."
+            } finally {
+                analyzeButton.isEnabled = selectedImage != null
+            }
+        }
     }
 }
