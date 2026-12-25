@@ -2,6 +2,8 @@ package com.imnotseyren.checker
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.ScrollView
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -34,19 +36,14 @@ class MainActivity : ComponentActivity() {
             return@registerForActivityResult
         }
         try {
-            contentResolver.openInputStream(uri)?.use { stream ->
-                val source = BitmapFactory.decodeStream(stream)
-                    ?: throw IllegalArgumentException("That image could not be opened.")
-                val scaled = scaleForAnalysis(source)
-                if (scaled !== source) source.recycle()
-                selectedImage?.recycle()
-                selectedImage = scaled
-                imagePreview.setImageBitmap(scaled)
-                imagePreview.visibility = View.VISIBLE
-                analyzeButton.isEnabled = true
-                result.text = "Ready to analyze your saved practice position."
-                status.text = "Image loaded. Check that the entire chessboard is visible."
-            } ?: throw IllegalArgumentException("Could not read the selected image.")
+            val decoded = decodeSelectedImage(uri)
+            selectedImage?.recycle()
+            selectedImage = decoded
+            imagePreview.setImageBitmap(decoded)
+            imagePreview.visibility = View.VISIBLE
+            analyzeButton.isEnabled = true
+            result.text = "Ready to analyze your saved practice position."
+            status.text = "Image loaded. Check that the entire chessboard is visible."
         } catch (error: Exception) {
             status.text = error.message ?: "Could not load that image."
         }
@@ -168,7 +165,42 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(status)
 
-        setContentView(root)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }
+        setContentView(scroll)
+    }
+
+    private fun decodeSelectedImage(uri: Uri): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        } ?: throw IllegalArgumentException("Could not read the selected image.")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalArgumentException("The selected file is not a supported image.")
+        }
+        val sample = calculateInSampleSize(bounds, 1400, 1400)
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: throw IllegalArgumentException("That image could not be decoded.")
+    }
+
+    private fun calculateInSampleSize(
+        options: BitmapFactory.Options,
+        requestedWidth: Int,
+        requestedHeight: Int
+    ): Int {
+        var sample = 1
+        var width = options.outWidth
+        var height = options.outHeight
+        while (width / 2 >= requestedWidth && height / 2 >= requestedHeight) {
+            width /= 2
+            height /= 2
+            sample *= 2
+        }
+        return sample
     }
 
     private fun analyzeSelectedImage() {
@@ -203,19 +235,6 @@ class MainActivity : ComponentActivity() {
                 analyzeButton.isEnabled = selectedImage != null
             }
         }
-    }
-
-    private fun scaleForAnalysis(source: Bitmap): Bitmap {
-        val maxDimension = 1400
-        val largest = maxOf(source.width, source.height)
-        if (largest <= maxDimension) return source
-        val ratio = maxDimension.toFloat() / largest
-        return Bitmap.createScaledBitmap(
-            source,
-            (source.width * ratio).toInt().coerceAtLeast(1),
-            (source.height * ratio).toInt().coerceAtLeast(1),
-            true
-        )
     }
 
     private fun fullWidthParams() = LinearLayout.LayoutParams(
