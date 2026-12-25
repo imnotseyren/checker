@@ -2,7 +2,7 @@
 
 CHECKER is a personal Android chess-position assistant powered by Google's Gemini 3.8 Flash vision model.
 
-## Version 0.3.0
+## Version 0.4.0
 
 - Android/Kotlin app with a draggable floating pawn widget.
 - Android MediaProjection screen-capture session.
@@ -10,34 +10,30 @@ CHECKER is a personal Android chess-position assistant powered by Google's Gemin
 - Send the captured image to Gemini for board recognition and move analysis.
 - Display only the returned chess move in a small floating bubble.
 - Choose whether you are playing White or Black in the setup screen.
-- Network analysis runs off the main thread.
-- API key is read from local.properties and excluded from Git.
+- Enter the Gemini API key inside CHECKER; it is encrypted with Android Keystore on the device.
+- No API key is committed to GitHub or embedded in the APK.
 
-## Setup
+## First-time setup
 
-1. Open this repository in Android Studio.
-2. Create a Gemini API key in Google AI Studio.
-3. Create `local.properties` in the repository root (do not commit it) and add:
-
-```properties
-GEMINI_API_KEY=YOUR_GEMINI_API_KEY
-```
-
-4. Sync Gradle and build/run the app on your Android device.
-5. Grant "Display over other apps" permission.
-6. Choose your side and start a screen-capture session.
-7. Approve Android's screen-capture prompt. Return to your chess app; the pawn stays on top.
-8. Tap the pawn to request analysis. The move bubble disappears after a few seconds.
+1. Create a Gemini API key in Google AI Studio. Restrict the key to the Gemini API.
+2. Install and open CHECKER.
+3. Paste the key into the password field and tap **Save Gemini key**. The key is encrypted locally with Android Keystore; it is not sent to GitHub.
+4. Choose whether you are playing White or Black.
+5. Grant **Display over other apps** permission.
+6. Tap **Start capture session** and approve Android's screen-capture prompt.
+7. Return to the chess app. The pawn remains on top; tap it to analyze the current board.
+8. The floating result bubble shows only the move and disappears after a few seconds.
 
 ## Android permission behavior
 
-- Overlay permission is a one-time app setting and can remain enabled.
-- Android requires explicit MediaProjection consent for each new capture session. The operating system does not provide a permanent "always allow screen capture" grant. One approval keeps the capture session active until it is stopped or revoked.
-- Android shows an ongoing foreground-service notification while screen capture is active. Reopen CHECKER and press Stop CHECKER, or stop screen sharing from Android's system screen-capture controls.
+- Overlay permission is an app setting and can remain enabled.
+- Android requires explicit MediaProjection consent for each new capture session. Android does not offer a permanent "always allow screen capture" grant. One approval keeps the capture session active until it is stopped or revoked.
+- Android shows an ongoing foreground-service notification while screen capture is active.
+- Reopen CHECKER and press **Stop CHECKER**, or stop screen sharing from Android's system controls.
 
-## Important credential warning
+## Privacy and credential handling
 
-This personal-build setup injects the Gemini API key into the APK at build time. Someone who obtains the APK may be able to extract the key. Keep the APK private, restrict the key to the Gemini API, and monitor its usage. Do not publish this build. A distributable app should route requests through a protected backend or another supported credential design.
+The Gemini key is encrypted using an AES-GCM key held by Android Keystore. The plaintext key is only read into memory when a request is made and is sent to Google over HTTPS. Do not share your key with anyone. Restrict it to the Gemini API and monitor its usage.
 
 ## Limitations
 
