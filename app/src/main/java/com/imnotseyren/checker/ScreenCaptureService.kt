@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -50,26 +52,32 @@ class ScreenCaptureService : Service() {
     private var latestFrame: Bitmap? = null
     private var lastFrameAt = 0L
     @Volatile private var analyzing = false
+    private var captureReceiverRegistered = false
+
+    private val captureReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_CAPTURE_FRAME) return
+            val side = intent.getStringExtra(EXTRA_SIDE_TO_MOVE) ?: "White"
+            analyzeLatestFrame(side)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         workerThread = HandlerThread("checker-screen-reader").also { it.start() }
         worker = Handler(workerThread!!.looper)
+        val filter = IntentFilter(ACTION_CAPTURE_FRAME)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(captureReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(captureReceiver, filter)
+        }
+        captureReceiverRegistered = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CAPTURE_FRAME) {
-            if (projection == null || imageReader == null) {
-                publishMove("Start capture")
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            val side = intent.getStringExtra(EXTRA_SIDE_TO_MOVE) ?: "White"
-            analyzeLatestFrame(side)
-            return START_NOT_STICKY
-        }
-
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         @Suppress("DEPRECATION")
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
@@ -244,6 +252,10 @@ class ScreenCaptureService : Service() {
         workerThread?.quitSafely()
         workerThread = null
         scope.cancel()
+        if (captureReceiverRegistered) {
+            unregisterReceiver(captureReceiver)
+            captureReceiverRegistered = false
+        }
         getSharedPreferences("checker_settings", MODE_PRIVATE).edit()
             .putBoolean("capture_active", false).apply()
         super.onDestroy()
