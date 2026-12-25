@@ -1,0 +1,4 @@
+# Copy this file to local.properties on your development computer.
+# Add your own Google AI Studio Gemini API key locally.
+# Never commit local.properties or an API key.
+GEMINI_API_KEY=PASTE_YOUR_GEMINI_API_KEY_HERE
