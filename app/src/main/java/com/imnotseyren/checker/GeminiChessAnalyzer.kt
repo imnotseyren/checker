@@ -20,10 +20,10 @@ object GeminiChessAnalyzer {
 
     suspend fun bestMoveForImage(context: Context, imageBytes: ByteArray, sideToMove: String): String =
         withContext(Dispatchers.IO) {
-            val apiKey = GeminiKeyStore.read(context)
-            require(!apiKey.isNullOrBlank()) {
+            val apiKey = requireNotNull(GeminiKeyStore.read(context)) {
                 "Save your Gemini API key in CHECKER setup first."
             }
+            require(apiKey.isNotBlank()) { "Saved Gemini API key is empty." }
             require(imageBytes.isNotEmpty() && imageBytes.size <= 12 * 1024 * 1024) {
                 "Captured image is empty or too large."
             }
