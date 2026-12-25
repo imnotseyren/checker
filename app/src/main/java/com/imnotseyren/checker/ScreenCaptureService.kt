@@ -60,6 +60,11 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CAPTURE_FRAME) {
+            if (projection == null || imageReader == null) {
+                publishMove("Start capture")
+                stopSelf()
+                return START_NOT_STICKY
+            }
             val side = intent.getStringExtra(EXTRA_SIDE_TO_MOVE) ?: "White"
             analyzeLatestFrame(side)
             return START_NOT_STICKY
