@@ -80,6 +80,8 @@ class ScreenCaptureService : Service() {
         }
 
         startCaptureForeground()
+        getSharedPreferences("checker_settings", MODE_PRIVATE).edit()
+            .putBoolean("capture_active", true).apply()
         startProjection(resultCode, resultData)
         return START_NOT_STICKY
     }
@@ -165,6 +167,8 @@ class ScreenCaptureService : Service() {
             )
         } catch (error: Exception) {
             publishMove("Capture unavailable")
+            getSharedPreferences("checker_settings", MODE_PRIVATE).edit()
+                .putBoolean("capture_active", false).apply()
             stopSelf()
         }
     }
@@ -235,6 +239,8 @@ class ScreenCaptureService : Service() {
         workerThread?.quitSafely()
         workerThread = null
         scope.cancel()
+        getSharedPreferences("checker_settings", MODE_PRIVATE).edit()
+            .putBoolean("capture_active", false).apply()
         super.onDestroy()
     }
 
