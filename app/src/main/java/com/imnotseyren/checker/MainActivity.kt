@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
         var sample = 1
         var width = options.outWidth
         var height = options.outHeight
-        while (width / 2 >= requestedWidth && height / 2 >= requestedHeight) {
+        while (maxOf(width / 2, height / 2) >= requestedWidth) {
             width /= 2
             height /= 2
             sample *= 2
