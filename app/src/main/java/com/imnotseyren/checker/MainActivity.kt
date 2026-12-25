@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startCaptureSession(resultCode: Int, data: Intent) {
         saveSide()
-        val serviceIntent = Intent(this, ScreenCaptureService).apply {
+        val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
             putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
             putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
         }
