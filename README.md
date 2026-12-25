@@ -33,7 +33,7 @@ GEMINI_API_KEY=YOUR_GEMINI_API_KEY
 
 - Overlay permission is a one-time app setting and can remain enabled.
 - Android requires explicit MediaProjection consent for each new capture session. The operating system does not provide a permanent "always allow screen capture" grant. One approval keeps the capture session active until it is stopped or revoked.
-- Android shows an ongoing foreground-service notification while screen capture is active. Use the CHECKER setup screen or Android's system controls to stop the session.
+- Android shows an ongoing foreground-service notification while screen capture is active. Reopen CHECKER and press Stop CHECKER, or stop screen sharing from Android's system screen-capture controls.
 
 ## Important credential warning
 
