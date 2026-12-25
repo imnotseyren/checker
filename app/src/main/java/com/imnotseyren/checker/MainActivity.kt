@@ -1,165 +1,210 @@
 package com.imnotseyren.checker
 
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
-import android.graphics.Typeface
 import android.widget.Button
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
+import androidx.core.content.ContextCompat
 
-/**
- * CHECKER: Gemini-powered chess puzzle/practice analyzer.
- * Images are selected from saved offline practice positions.
- */
 class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
-    private lateinit var move: TextView
-    private lateinit var preview: ImageView
-    private lateinit var analyzeButton: Button
-    private var selectedImage: Uri? = null
     private var sideToMove = "White"
 
-    private val imagePicker = registerForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            selectedImage = uri
-            preview.setImageURI(uri)
-            preview.visibility = View.VISIBLE
-            move.text = "—"
-            status.text = "Practice position ready"
-            analyzeButton.isEnabled = true
+    private val projectionConsent = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null) {
+            startCaptureSession(result.resultCode, data)
+        } else {
+            status.text = "Screen-capture permission was not granted."
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sideToMove = getSharedPreferences("checker_settings", MODE_PRIVATE)
+            .getString("side_to_move", "White") ?: "White"
+        buildSetupScreen()
+    }
 
+    override fun onResume() {
+        super.onResume()
+        if (::status.isInitialized && !Settings.canDrawOverlays(this)) {
+            status.text = "Allow CHECKER to display over other apps, then return here."
+        } else if (::status.isInitialized &&
+            getSharedPreferences("checker_settings", MODE_PRIVATE)
+                .getBoolean("capture_active", false)) {
+            status.text = "Capture session active. The pawn widget is ready."
+        }
+    }
+
+    private fun buildSetupScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 28, 24, 24)
+            setPadding(24, 32, 24, 24)
         }
 
-        val title = TextView(this).apply {
+        root.addView(TextView(this).apply {
             text = "♟  CHECKER"
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        root.addView(title)
+            textSize = 28f
+            gravity = Gravity.CENTER
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
 
-        status = TextView(this).apply {
-            text = "CHESS PRACTICE ANALYSIS"
+        root.addView(TextView(this).apply {
+            text = "Floating chess-position analysis"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 24)
+        })
+
+        root.addView(TextView(this).apply {
+            text = "SIDE YOU ARE PLAYING"
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(0, 14, 0, 12)
-        }
-        root.addView(status)
-
-        val sideLabel = TextView(this).apply {
-            text = "SIDE TO MOVE"
-            textSize = 12f
-            gravity = Gravity.CENTER
-        }
-        root.addView(sideLabel)
+        })
 
         val sideRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val whiteButton = Button(this).apply { text = "White" }
-        val blackButton = Button(this).apply { text = "Black" }
-        sideRow.addView(whiteButton)
-        sideRow.addView(blackButton)
-        root.addView(sideRow)
-
-        fun refreshSideButtons() {
-            whiteButton.isEnabled = sideToMove != "White"
-            blackButton.isEnabled = sideToMove != "Black"
+        val white = Button(this).apply { text = "White" }
+        val black = Button(this).apply { text = "Black" }
+        fun updateSideButtons() {
+            white.isEnabled = sideToMove != "White"
+            black.isEnabled = sideToMove != "Black"
         }
-        whiteButton.setOnClickListener {
+        white.setOnClickListener {
             sideToMove = "White"
-            refreshSideButtons()
-            move.text = "—"
+            saveSide()
+            updateSideButtons()
         }
-        blackButton.setOnClickListener {
+        black.setOnClickListener {
             sideToMove = "Black"
-            refreshSideButtons()
-            move.text = "—"
+            saveSide()
+            updateSideButtons()
         }
-        refreshSideButtons()
+        sideRow.addView(white)
+        sideRow.addView(black)
+        root.addView(sideRow)
+        updateSideButtons()
 
-        preview = ImageView(this).apply {
-            adjustViewBounds = true
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            visibility = View.GONE
+        val enableOverlay = Button(this).apply {
+            text = "Allow floating pawn"
+            setOnClickListener {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                } else {
+                    startWidget()
+                    status.text = "Floating pawn permission is ready."
+                }
+            }
         }
-        root.addView(preview, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        root.addView(enableOverlay, fullWidthParams())
 
-        move = TextView(this).apply {
-            text = "—"
-            textSize = 42f
-            typeface = Typeface.DEFAULT_BOLD
+        val start = Button(this).apply {
+            text = "Start capture session"
+            setOnClickListener { beginCaptureSetup() }
+        }
+        root.addView(start, fullWidthParams())
+
+        val stop = Button(this).apply {
+            text = "Stop CHECKER"
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
+                stopService(Intent(this@MainActivity, FloatingWidgetService::class.java))
+                getSharedPreferences("checker_settings", MODE_PRIVATE)
+                    .edit().putBoolean("capture_active", false).apply()
+                status.text = "CHECKER stopped."
+            }
+        }
+        root.addView(stop, fullWidthParams())
+
+        status = TextView(this).apply {
+            text = "Allow the floating pawn, choose your side, then start a capture session."
+            textSize = 13f
             gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 18)
+            setPadding(0, 18, 0, 0)
         }
-        root.addView(move)
+        root.addView(status)
 
-        val chooseButton = Button(this).apply {
-            text = "Choose practice image"
-            setOnClickListener { imagePicker.launch("image/*") }
-        }
-        root.addView(chooseButton)
-
-        analyzeButton = Button(this).apply {
-            text = "Analyze position"
-            isEnabled = false
-            setOnClickListener { analyzeSelectedPosition() }
-        }
-        root.addView(analyzeButton)
-
-        val footer = TextView(this).apply {
-            text = "For saved chess puzzles and offline practice positions."
+        root.addView(TextView(this).apply {
+            text = "Android requires screen-capture consent for each new capture session. After approval, the session stays active while you use the pawn widget. Tap the notification or Stop CHECKER to end it."
             textSize = 11f
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 0)
-        }
-        root.addView(footer)
+            setPadding(0, 18, 0, 0)
+        })
 
         setContentView(root)
     }
 
-    private fun analyzeSelectedPosition() {
-        val uri = selectedImage ?: return
-        analyzeButton.isEnabled = false
-        move.text = "…"
-        status.text = "Analyzing"
+    private fun fullWidthParams() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    )
 
-        lifecycleScope.launch {
-            try {
-                val bestMove = GeminiChessAnalyzer.bestPracticeMove(
-                    this@MainActivity,
-                    uri,
-                    sideToMove
+    private fun saveSide() {
+        getSharedPreferences("checker_settings", MODE_PRIVATE)
+            .edit().putString("side_to_move", sideToMove).apply()
+    }
+
+    private fun beginCaptureSetup() {
+        if (!Settings.canDrawOverlays(this)) {
+            status.text = "First allow CHECKER to display over other apps."
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
                 )
-                move.text = bestMove
-                status.text = " "
-            } catch (error: Exception) {
-                move.text = "—"
-                status.text = error.message ?: "Analysis failed. Try again."
-            } finally {
-                analyzeButton.isEnabled = selectedImage != null
-            }
+            )
+            return
         }
+
+        val active = getSharedPreferences("checker_settings", MODE_PRIVATE)
+            .getBoolean("capture_active", false)
+        if (active) {
+            startWidget()
+            status.text = "Capture session is already active. Return to your chess practice board."
+            moveTaskToBack(true)
+            return
+        }
+
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projectionConsent.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun startCaptureSession(resultCode: Int, data: Intent) {
+        saveSide()
+        val serviceIntent = Intent(this, ScreenCaptureService).apply {
+            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+        }
+        try {
+            ContextCompat.startForegroundService(this, serviceIntent)
+            startWidget()
+            status.text = "CHECKER is active. Return to your chess practice board and tap ♟."
+            moveTaskToBack(true)
+        } catch (error: Exception) {
+            status.text = error.message ?: "Could not start the capture session."
+        }
+    }
+
+    private fun startWidget() {
+        startService(Intent(this, FloatingWidgetService::class.java))
     }
 }
