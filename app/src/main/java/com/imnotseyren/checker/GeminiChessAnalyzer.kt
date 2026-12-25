@@ -193,21 +193,21 @@ object GeminiChessAnalyzer {
             val depth = data.optInt("depth", 0)
             val nodes = data.optLong("knodes", 0L)
             val lines = buildString {
-                append("Best cached engine move: ").append(firstMove).append("\\n")
-                append("Evaluation: ").append(score).append("\\n")
-                if (depth > 0) append("Analysis depth: ").append(depth).append("\\n")
-                if (nodes > 0) append("Nodes searched: ").append(nodes).append("k\\n")
-                append("\\nTop engine line:\\n")
+                append("Best cached engine move: ").append(firstMove).append("\n")
+                append("Evaluation: ").append(score).append("\n")
+                if (depth > 0) append("Analysis depth: ").append(depth).append("\n")
+                if (nodes > 0) append("Nodes searched: ").append(nodes).append("k\n")
+                append("\nTop engine line:\n")
                 append(moves.take(8).joinToString(" "))
                 if (variations.length() > 1) {
-                    append("\\n\\nOther candidate lines:")
+                    append("\n\nOther candidate lines:")
                     for (index in 1 until minOf(variations.length(), 3)) {
                         val line = variations.getJSONObject(index).optString("moves")
-                        if (line.isNotBlank()) append("\\n").append(index + 1).append(". ").append(line)
+                        if (line.isNotBlank()) append("\n").append(index + 1).append(". ").append(line)
                     }
                 }
             }
-            return "Recognized FEN:\\n$fen\\n\\n$lines\\n\\n" +
+            return "Recognized FEN:\n$fen\n\n$lines\n\n" +
                 "Source: Lichess cached Stockfish analysis. This is a cached evaluation, " +
                 "not a fresh on-device engine search. Check the board orientation and " +
                 "position details, especially castling and en-passant rights."
