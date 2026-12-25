@@ -1,5 +1,6 @@
 package com.imnotseyren.checker
 
+import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,11 +18,11 @@ object GeminiChessAnalyzer {
     private const val ENDPOINT =
         "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent"
 
-    suspend fun bestMoveForImage(imageBytes: ByteArray, sideToMove: String): String =
+    suspend fun bestMoveForImage(context: Context, imageBytes: ByteArray, sideToMove: String): String =
         withContext(Dispatchers.IO) {
-            val apiKey = BuildConfig.GEMINI_API_KEY
-            require(apiKey.isNotBlank() && !apiKey.contains("PASTE_YOUR")) {
-                "Gemini API key is not configured."
+            val apiKey = GeminiKeyStore.read(context)
+            require(!apiKey.isNullOrBlank()) {
+                "Save your Gemini API key in CHECKER setup first."
             }
             require(imageBytes.isNotEmpty() && imageBytes.size <= 12 * 1024 * 1024) {
                 "Captured image is empty or too large."
