@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
+import android.text.InputType
+import android.widget.EditText
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -69,9 +71,57 @@ class MainActivity : ComponentActivity() {
         })
 
         root.addView(TextView(this).apply {
+            text = "GEMINI API KEY"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, 10, 0, 4)
+        })
+
+        val apiKeyField = EditText(this).apply {
+            hint = if (GeminiKeyStore.hasKey(this@MainActivity)) {
+                "Gemini key saved securely on this device"
+            } else {
+                "Paste your Gemini API key"
+            }
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            singleLine = true
+        }
+        root.addView(apiKeyField, fullWidthParams())
+
+        val saveKey = Button(this).apply {
+            text = "Save Gemini key"
+            setOnClickListener {
+                try {
+                    GeminiKeyStore.save(this@MainActivity, apiKeyField.text.toString().trim())
+                    apiKeyField.text.clear()
+                    apiKeyField.hint = "Gemini key saved securely on this device"
+                    status.text = "Gemini key saved on this device."
+                } catch (error: Exception) {
+                    status.text = error.message ?: "Could not save the Gemini key."
+                }
+            }
+        }
+        root.addView(saveKey, fullWidthParams())
+
+        val clearKey = Button(this).apply {
+            text = "Clear saved key"
+            setOnClickListener {
+                try {
+                    GeminiKeyStore.clear(this@MainActivity)
+                    apiKeyField.hint = "Paste your Gemini API key"
+                    status.text = "Saved Gemini key cleared."
+                } catch (_: Exception) {
+                    status.text = "Could not clear the saved key."
+                }
+            }
+        }
+        root.addView(clearKey, fullWidthParams())
+
+        root.addView(TextView(this).apply {
             text = "SIDE YOU ARE PLAYING"
             textSize = 12f
             gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 0)
         })
 
         val sideRow = LinearLayout(this).apply {
@@ -144,7 +194,7 @@ class MainActivity : ComponentActivity() {
         root.addView(status)
 
         root.addView(TextView(this).apply {
-            text = "Android requires screen-capture consent for each new capture session. One approval keeps the session active while you use the pawn. Reopen CHECKER and press Stop CHECKER, or stop screen sharing from Android's system controls."
+            text = "Your Gemini key is encrypted with Android Keystore on this device. Android requires screen-capture consent for each new capture session; one approval keeps it active while you use the pawn. Reopen CHECKER and press Stop CHECKER to end it."
             textSize = 11f
             gravity = Gravity.CENTER
             setPadding(0, 18, 0, 0)
@@ -164,6 +214,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun beginCaptureSetup() {
+        if (!GeminiKeyStore.hasKey(this)) {
+            status.text = "Save your Gemini API key first."
+            return
+        }
         if (!Settings.canDrawOverlays(this)) {
             status.text = "First allow CHECKER to display over other apps."
             startActivity(
