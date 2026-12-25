@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
         root.addView(status)
 
         root.addView(TextView(this).apply {
-            text = "Android requires screen-capture consent for each new capture session. After approval, the session stays active while you use the pawn widget. Tap the notification or Stop CHECKER to end it."
+            text = "Android requires screen-capture consent for each new capture session. One approval keeps the session active while you use the pawn. Reopen CHECKER and press Stop CHECKER, or stop screen sharing from Android's system controls."
             textSize = 11f
             gravity = Gravity.CENTER
             setPadding(0, 18, 0, 0)
@@ -179,7 +179,7 @@ class MainActivity : ComponentActivity() {
             .getBoolean("capture_active", false)
         if (active) {
             startWidget()
-            status.text = "Capture session is already active. Return to your chess practice board."
+            status.text = "Capture session is already active. Return to your chessboard."
             moveTaskToBack(true)
             return
         }
@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
         try {
             ContextCompat.startForegroundService(this, serviceIntent)
             startWidget()
-            status.text = "CHECKER is active. Return to your chess practice board and tap ♟."
+            status.text = "CHECKER is active. Return to your chessboard and tap ♟."
             moveTaskToBack(true)
         } catch (error: Exception) {
             status.text = error.message ?: "Could not start the capture session."
