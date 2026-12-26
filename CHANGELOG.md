@@ -1,0 +1,14 @@
+# Changelog
+All notable CHECKER changes are documented here.
+## [1.0.0] - Initial development build
+### Added
+- Dark minimal setup screen and Gemini API-key configuration.
+- Movable floating gradient widget.
+- Android MediaProjection consent and foreground notification.
+- On-device ML Kit text recognition.
+- Gemini analysis for topic, question, choices, answer, and explanation.
+- Temporary floating answer card.
+### Notes
+- Requires Android overlay and screen-capture permissions.
+- Requires a user-supplied Gemini API key; no key is bundled.
+- Initial implementation; build and physical-device validation remain required.
