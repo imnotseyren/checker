@@ -17,7 +17,7 @@ object GeminiAnswerer{
    var result="Gemini request failed. Check your connection and API key."
    try{
     val prompt="Analyze this screen text. Identify TOPIC, QUESTION, CHOICES, ANSWER, and a brief WHY. Do not guess if no clear question exists. Use simple language.\n\nSCREEN TEXT:\n$screenText"
-    val endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key="+URLEncoder.encode(key,"UTF-8")
+    val endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key="+URLEncoder.encode(key,"UTF-8")
     val c=URL(endpoint).openConnection() as HttpURLConnection
     c.requestMethod="POST";c.connectTimeout=12000;c.readTimeout=25000;c.doOutput=true;c.setRequestProperty("Content-Type","application/json")
     val payload=JSONObject().put("contents",JSONArray().put(JSONObject().put("parts",JSONArray().put(JSONObject().put("text",prompt)))))
