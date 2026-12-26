@@ -19,6 +19,7 @@ class ScreenCaptureService:Service(){
  private var reader:ImageReader?=null
  private var display:VirtualDisplay?=null
  private var handled=false
+ private var releasing=false
  override fun onCreate(){super.onCreate();if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,"Screen capture",NotificationManager.IMPORTANCE_LOW))}
  override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
   val code=intent?.getIntExtra(EXTRA_RESULT_CODE,Activity.RESULT_CANCELED)?:Activity.RESULT_CANCELED
@@ -28,7 +29,7 @@ class ScreenCaptureService:Service(){
   if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFY,notification,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) else startForeground(NOTIFY,notification)
   val manager=getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
   projection=manager.getMediaProjection(code,data)
-  projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){releaseCapture();stopSelf()}},Handler(mainLooper))
+  projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){releaseCapture(false);stopSelf()}},Handler(mainLooper))
   capture();return START_NOT_STICKY
  }
  private fun capture(){
@@ -55,7 +56,7 @@ class ScreenCaptureService:Service(){
   },Handler(mainLooper))
  }
  private fun publish(text:String){startService(Intent(this,FloatingWidgetService::class.java));Handler(mainLooper).postDelayed({sendBroadcast(Intent("com.imnotseyren.checker.SHOW_ANSWER").setPackage(packageName).putExtra("answer",text))},250)}
- private fun releaseCapture(){try{display?.release()}catch(_:Exception){};display=null;try{reader?.close()}catch(_:Exception){};reader=null;try{projection?.stop()}catch(_:Exception){};projection=null}
+ private fun releaseCapture(stopProjection:Boolean=true){if(releasing)return;releasing=true;try{display?.release()}catch(_:Exception){};display=null;try{reader?.close()}catch(_:Exception){};reader=null;val active=projection;projection=null;if(stopProjection)try{active?.stop()}catch(_:Exception){};releasing=false}
  override fun onDestroy(){releaseCapture();super.onDestroy()}
  override fun onBind(intent:Intent?):IBinder?=null
 }
