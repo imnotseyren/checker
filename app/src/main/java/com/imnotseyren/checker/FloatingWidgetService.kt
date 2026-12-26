@@ -1,5 +1,6 @@
 package com.imnotseyren.checker
 import android.app.Service
+import androidx.core.content.ContextCompat
 import android.content.*
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -14,7 +15,7 @@ class FloatingWidgetService:Service(){
  private var bubble:View?=null
  private lateinit var params:WindowManager.LayoutParams
  private val receiver=object:BroadcastReceiver(){override fun onReceive(c:Context?,i:Intent?){showAnswer(i?.getStringExtra("answer")?:return)}}
- override fun onCreate(){super.onCreate();wm=getSystemService(WINDOW_SERVICE) as WindowManager;registerReceiver(receiver,IntentFilter("com.imnotseyren.checker.SHOW_ANSWER"));showWidget()}
+ override fun onCreate(){super.onCreate();wm=getSystemService(WINDOW_SERVICE) as WindowManager;ContextCompat.registerReceiver(this,receiver,IntentFilter("com.imnotseyren.checker.SHOW_ANSWER"),ContextCompat.RECEIVER_NOT_EXPORTED);showWidget()}
  override fun onStartCommand(i:Intent?,f:Int,s:Int)=START_STICKY
  private fun showWidget(){
   if(!Settings.canDrawOverlays(this)||widget!=null)return
@@ -32,7 +33,7 @@ class FloatingWidgetService:Service(){
   hideBubble()
   val card=TextView(this).apply{text=answer;textSize=13f;setTextColor(0xFFF4F5FF.toInt());setPadding(16,14,16,14);background=GradientDrawable().apply{setColor(0xF21A2030.toInt());cornerRadius=22f;setStroke(1,0x665F6B91)};elevation=18f}
   val p=WindowManager.LayoutParams(280,WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;x=(params.x+66).coerceAtMost(resources.displayMetrics.widthPixels-290).coerceAtLeast(4);y=params.y}
-  bubble=card;wm.addView(card,p);card.postDelayed({hideBubble()},7000)
+  bubble=card;wm.addView(card,p);card.postDelayed({hideBubble()},3000)
  }
  private fun hideBubble(){bubble?.let{try{wm.removeView(it)}catch(_:Exception){}};bubble=null}
  override fun onDestroy(){unregisterReceiver(receiver);hideBubble();widget?.let{try{wm.removeView(it)}catch(_:Exception){}};super.onDestroy()}
