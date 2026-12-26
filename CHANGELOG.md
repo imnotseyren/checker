@@ -6,7 +6,8 @@ All notable CHECKER changes are documented here.
 - Movable floating gradient widget.
 - Android MediaProjection consent and foreground notification.
 - On-device ML Kit text recognition.
-- Gemini 3.8 Flash analysis for topic, question, choices, answer, and explanation; API key sent in an HTTP header.\n- Safer MediaProjection cleanup to avoid repeated shutdown callbacks.
+- Gemini 3.8 Flash analysis for topic, question, choices, answer, and explanation; API key sent in an HTTP header.
+- Safer MediaProjection cleanup to avoid repeated shutdown callbacks.
 - Temporary floating answer card that disappears after 3 seconds.
 ### Notes
 - Requires Android overlay and screen-capture permissions.
